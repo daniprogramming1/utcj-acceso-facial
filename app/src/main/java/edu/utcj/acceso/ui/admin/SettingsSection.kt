@@ -68,6 +68,8 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import edu.utcj.acceso.BuildConfigProxy
 import edu.utcj.acceso.brand.BrandConfig
+import edu.utcj.acceso.data.remote.CasetaLink
+import edu.utcj.acceso.data.remote.CasetaLinkState
 import edu.utcj.acceso.data.repository.SettingsRepository
 import edu.utcj.acceso.data.repository.StudentRepository
 import edu.utcj.acceso.data.repository.StudentStatusRepository
@@ -106,10 +108,20 @@ class SettingsViewModel @Inject constructor(
     private val settings: SettingsRepository,
     private val students: StudentRepository,
     private val statusRepo: StudentStatusRepository,
-    private val syncRepo: SyncRepository
+    private val syncRepo: SyncRepository,
+    private val casetaLink: CasetaLink
 ) : ViewModel() {
     val sync: StateFlow<SyncUiState?> = syncRepo.observeStatus()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    val caseta: StateFlow<CasetaLinkState> = casetaLink.state
+
+    fun refreshCaseta() {
+        viewModelScope.launch {
+            casetaLink.refresh()
+            // Si quedó dada de alta, sube de una vez lo que esperaba en la cola.
+            if (casetaLink.linkedUid != null) syncRepo.triggerSync()
+        }
+    }
 
     fun load() = SettingsUi(
         themeMode = settings.themeModeFlow.value,
@@ -139,6 +151,7 @@ class SettingsViewModel @Inject constructor(
 fun SettingsSection(vm: SettingsViewModel = hiltViewModel()) {
     var ui by remember { mutableStateOf(vm.load()) }
     val sync by vm.sync.collectAsStateWithLifecycle()
+    val caseta by vm.caseta.collectAsStateWithLifecycle()
     val actions = LocalAdminActions.current
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -162,6 +175,9 @@ fun SettingsSection(vm: SettingsViewModel = hiltViewModel()) {
         onImportCsv = { picker.launch(arrayOf("text/*", "text/csv", "text/comma-separated-values")) },
         onLoadSample = { scope.launch { vm.loadAssets(); snackbar.showSnackbar("CSV de ejemplo cargado") } },
         onSyncNow = { vm.syncNow(); scope.launch { snackbar.showSnackbar("Sincronización programada") } },
+        caseta = caseta,
+        onRefreshCaseta = vm::refreshCaseta,
+        onCasetaIdCopied = { scope.launch { snackbar.showSnackbar("ID copiado. Pégalo en casetas/ de Firestore") } },
         onChangePassword = actions.onChangePassword,
         onLogout = actions.onLogout,
         onEvalMode = actions.onEvalMode,
@@ -182,7 +198,10 @@ fun SettingsContent(
     onChangePassword: () -> Unit,
     onLogout: () -> Unit,
     onEvalMode: () -> Unit,
-    onKiosk: () -> Unit
+    onKiosk: () -> Unit,
+    caseta: CasetaLinkState = CasetaLinkState.Disabled,
+    onRefreshCaseta: () -> Unit = {},
+    onCasetaIdCopied: () -> Unit = {}
 ) {
     var versionTaps by remember { mutableIntStateOf(0) }
     SectionScaffold(title = "Configuración", snackbarHostState = snackbar) { padding ->
@@ -197,6 +216,7 @@ fun SettingsContent(
             }
             val right: @Composable ColumnScope.() -> Unit = {
                 SecurityCard(onChangePassword, onLogout)
+                CasetaNetworkCard(caseta, onRefresh = onRefreshCaseta, onIdCopied = onCasetaIdCopied)
                 DataCard(sync, onImportCsv, onLoadSample, onSyncNow)
                 AboutCard(onVersionTap = {
                     versionTaps++
@@ -402,7 +422,7 @@ private fun DataCard(sync: SyncUiState?, onImportCsv: () -> Unit, onLoadSample: 
             Text("Estado", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
             SyncStatusPill(sync)
         }
-        ActionRow("Sincronizar ahora", "Envía la bitácora pendiente al servidor institucional", Icons.Rounded.CloudSync, onSyncNow)
+        ActionRow("Sincronizar ahora", "Envía lo pendiente: bitácora, aprobaciones, visitantes e incidentes", Icons.Rounded.CloudSync, onSyncNow)
         HorizontalDivider()
         ActionRow("Importar estatus (CSV)", "Columnas: matricula, nombre, estatus", Icons.Rounded.UploadFile, onImportCsv)
         HorizontalDivider()

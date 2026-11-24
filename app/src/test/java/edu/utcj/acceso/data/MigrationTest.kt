@@ -65,7 +65,8 @@ class MigrationTest {
             assertEquals(0, db.query("SELECT COUNT(*) FROM sqlite_master WHERE name='face_embeddings'", null).use { it.moveToFirst(); it.getInt(0) })
             assertEquals(1L, db.usedNonceDao().tryInsert(UsedNonceEntity("n1", "20230001", 10_000)))
             assertEquals(-1L, db.usedNonceDao().tryInsert(UsedNonceEntity("n1", "20230001", 10_000)))
-            assertEquals(2, db.openHelper.readableDatabase.version)
+            assertEquals(0L, s.updatedAtMs) // v3: lo de la nube gana sobre lo que ya había
+            assertEquals(AppDatabase.VERSION, db.openHelper.readableDatabase.version)
         } finally {
             db.close()
         }

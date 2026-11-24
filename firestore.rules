@@ -1,0 +1,79 @@
+rules_version = '2';
+
+// Reglas de Acceso UTCJ. Publicar con: firebase deploy --only firestore:rules
+//
+// Modelo: cada caseta inicia sesión de forma anónima y solo puede leer/escribir si un
+// administrador creó a mano `casetas/{uid}` con { nombre: "Caseta Norte", activa: true }.
+// Los teléfonos de alumno nunca tocan Firestore. Nada se borra desde la app: las bajas de
+// alumnos son «lápidas» sin datos personales.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isCaseta() {
+      let path = /databases/$(database)/documents/casetas/$(request.auth.uid);
+      return signedIn() && exists(path) && get(path).data.activa == true;
+    }
+
+    // Toda escritura dice qué caseta la hizo y lleva la hora del servidor.
+    function stamped() {
+      return request.resource.data.deviceUid == request.auth.uid
+        && request.resource.data.serverUpdatedAt == request.time;
+    }
+
+    function validStudent(matricula) {
+      let d = request.resource.data;
+      let tombstoneKeys = ['matricula', 'deleted', 'updatedAtMs', 'deviceUid', 'serverUpdatedAt'];
+      return d.matricula == matricula
+        && d.updatedAtMs is int
+        && (
+          (d.deleted == true && d.keys().hasOnly(tombstoneKeys))
+          || (d.deleted == false
+              && d.nombre is string && d.nombre.size() > 0 && d.nombre.size() <= 120
+              && d.status in ['PENDING', 'APPROVED', 'REJECTED', 'BAJA', 'SUSPENDIDO', 'ACTIVO']
+              && (d.publicKey == null || (d.publicKey is string && d.publicKey.size() <= 512)))
+        );
+    }
+
+    // Alta de casetas: solo desde Firebase Console. Cada caseta puede leer únicamente su propia alta.
+    match /casetas/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow list, write: if false;
+    }
+
+    // Alumnos compartidos entre casetas. Gana el cambio más reciente (updatedAtMs).
+    match /students/{matricula} {
+      allow read: if isCaseta();
+      allow create: if isCaseta() && stamped() && validStudent(matricula);
+      allow update: if isCaseta() && stamped() && validStudent(matricula)
+        && request.resource.data.updatedAtMs > resource.data.updatedAtMs;
+      allow delete: if false;
+    }
+
+    // Bitácora: solo de alta. Un reintento de la misma caseta puede reescribir su propio evento.
+    match /access_events/{syncKey} {
+      allow read: if isCaseta();
+      allow create: if isCaseta() && stamped() && request.resource.data.syncKey == syncKey;
+      allow update: if isCaseta() && stamped() && resource.data.deviceUid == request.auth.uid;
+      allow delete: if false;
+    }
+
+    // Visitantes e incidentes: el ID es {uid}_{idLocal}; cada caseta solo escribe los suyos.
+    match /visitors/{docId} {
+      allow read: if isCaseta();
+      allow create, update: if isCaseta() && stamped()
+        && docId == request.auth.uid + '_' + string(request.resource.data.localId);
+      allow delete: if false;
+    }
+
+    match /incidents/{docId} {
+      allow read: if isCaseta();
+      allow create, update: if isCaseta() && stamped()
+        && docId == request.auth.uid + '_' + string(request.resource.data.localId);
+      allow delete: if false;
+    }
+  }
+}

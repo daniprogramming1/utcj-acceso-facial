@@ -3,6 +3,7 @@ package edu.utcj.acceso.data.repository
 import edu.utcj.acceso.data.local.StudentDao
 import edu.utcj.acceso.data.local.StudentEntity
 import edu.utcj.acceso.data.remote.StudentStatusCsvDataSource
+import edu.utcj.acceso.data.sync.CasetaOutbox
 import edu.utcj.acceso.domain.model.ConsentRecord
 import edu.utcj.acceso.domain.model.Student
 import edu.utcj.acceso.domain.model.StudentStatus
@@ -18,8 +19,15 @@ import javax.inject.Singleton
 @Singleton
 class StudentRepository @Inject constructor(
     private val studentDao: StudentDao,
-    private val csvStatus: StudentStatusCsvDataSource
+    private val csvStatus: StudentStatusCsvDataSource,
+    private val outbox: CasetaOutbox
 ) {
+    /** Guarda un cambio hecho en esta caseta y lo anota para compartirlo con las demás. */
+    private suspend fun saveShared(entity: StudentEntity) {
+        studentDao.upsert(entity)
+        outbox.studentChanged(entity.matricula, entity.updatedAtMs)
+    }
+
     fun observeAll(): Flow<List<Student>> = studentDao.observeAll().map { list -> list.map { it.toDomain() } }
 
     fun observePending(): Flow<List<Student>> =
@@ -62,8 +70,10 @@ class StudentRepository @Inject constructor(
             consentVersion = ConsentRecord.CURRENT_VERSION,
             consentTimestampMs = now,
             createdAtMs = now,
-            publicKey = encodeKey(publicKey)
+            publicKey = encodeKey(publicKey),
+            updatedAtMs = now
         )
+        // Teléfono del alumno: solo local. Lo comparte la caseta que aprueba su QR de registro.
         studentDao.upsert(entity)
         return entity.toDomain()
     }
@@ -86,36 +96,27 @@ class StudentRepository @Inject constructor(
             createdAtMs = previous?.createdAtMs ?: now,
             approvedAtMs = now,
             approvedByGuard = guardName,
-            publicKey = encodeKey(p.publicKey)
+            publicKey = encodeKey(p.publicKey),
+            updatedAtMs = now
         )
-        studentDao.upsert(entity)
+        saveShared(entity)
         return entity.toDomain()
     }
 
-    suspend fun approve(matricula: String, guardName: String) {
+    suspend fun approve(matricula: String, guardName: String) = decide(matricula, guardName, StudentStatus.APPROVED)
+
+    suspend fun reject(matricula: String, guardName: String) = decide(matricula, guardName, StudentStatus.REJECTED)
+
+    private suspend fun decide(matricula: String, guardName: String, status: StudentStatus) {
         val s = studentDao.getByMatricula(matricula) ?: return
-        studentDao.update(
-            s.copy(
-                status = StudentStatus.APPROVED,
-                approvedAtMs = System.currentTimeMillis(),
-                approvedByGuard = guardName
-            )
-        )
+        val now = System.currentTimeMillis()
+        saveShared(s.copy(status = status, approvedAtMs = now, approvedByGuard = guardName, updatedAtMs = now))
     }
 
-    suspend fun reject(matricula: String, guardName: String) {
-        val s = studentDao.getByMatricula(matricula) ?: return
-        studentDao.update(
-            s.copy(
-                status = StudentStatus.REJECTED,
-                approvedAtMs = System.currentTimeMillis(),
-                approvedByGuard = guardName
-            )
-        )
-    }
-
+    /** En una caseta también borra los datos de la nube (queda solo una lápida con la matrícula). */
     suspend fun deleteStudentData(matricula: String) {
         studentDao.delete(matricula)
+        outbox.studentDeleted(matricula, System.currentTimeMillis())
     }
 
     suspend fun importStatusFromAssets() {
@@ -129,9 +130,10 @@ class StudentRepository @Inject constructor(
                     StudentStatus.ACTIVO -> if (existing.status == StudentStatus.APPROVED) StudentStatus.APPROVED else existing.status
                     else -> existing.status
                 }
-                studentDao.update(existing.copy(status = newStatus, nombre = row.nombre.ifBlank { existing.nombre }, carrera = row.carrera.ifBlank { existing.carrera }))
+                saveIfChanged(existing, existing.copy(status = newStatus, nombre = row.nombre.ifBlank { existing.nombre }, carrera = row.carrera.ifBlank { existing.carrera }))
             } else {
-                // Alta desde el directorio institucional (sin llave: debe presentar su QR de registro)
+                // Alta desde el directorio institucional (sin llave: debe presentar su QR de registro).
+                // updatedAtMs = 0: es una semilla local, nunca pisa lo que otra caseta ya subió.
                 studentDao.upsert(
                     StudentEntity(
                         matricula = row.matricula,
@@ -153,9 +155,15 @@ class StudentRepository @Inject constructor(
                     StudentStatus.SUSPENDIDO -> StudentStatus.SUSPENDIDO
                     else -> existing.status
                 }
-                studentDao.update(existing.copy(status = newStatus, nombre = row.nombre.ifBlank { existing.nombre }))
+                saveIfChanged(existing, existing.copy(status = newStatus, nombre = row.nombre.ifBlank { existing.nombre }))
             }
         }
+    }
+
+    /** Solo un cambio real del CSV se comparte: reimportar el mismo archivo no genera tráfico. */
+    private suspend fun saveIfChanged(before: StudentEntity, after: StudentEntity) {
+        if (after == before) return
+        saveShared(after.copy(updatedAtMs = System.currentTimeMillis()))
     }
 
     private fun StudentEntity.toDomain() = Student(

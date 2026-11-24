@@ -35,3 +35,10 @@ Una línea por decisión: qué se decidió y por qué.
 | 2026-11-19 | El logotipo (teal/azul) no se cambia; solo el fondo del ícono del lanzador | Es la marca institucional de la UTCJ; recolorearla no le toca a la app |
 | 2026-11-19 | Lema «Tu pase de entrada, sin filas ni papeles.» | El anterior («inteligente, rápido y privado») era relleno genérico que CLAUDE.md §3 prohíbe |
 | 2026-11-19 | Figma: se actualizaron variables y estilos, no la distribución de cada pantalla | Cambia toda la piel en dos llamadas; rehacer cada layout es un trabajo aparte |
+| 2026-11-23 | Firebase sincroniza alumnos entre casetas en ambos sentidos; bitácora, visitantes e incidentes solo suben | Lo que traba la fila es aprobar en cada caseta; lo demás solo necesita un registro central |
+| 2026-11-23 | Cada caseta entra con Auth anónima y un admin la da de alta en `casetas/{uid}` | Sin contraseñas en la app, y quien extraiga la configuración no puede aprobarse a sí mismo |
+| 2026-11-23 | Conflictos: gana el `updatedAtMs` mayor; el cursor de lectura usa la hora del servidor | Es simple y predecible; un reloj atrasado no esconde cambios de otras casetas |
+| 2026-11-23 | Las filas sembradas por CSV quedan con `updatedAtMs = 0` | Una caseta nueva nunca pisa aprobaciones ni llaves que ya están en la nube |
+| 2026-11-23 | Las bajas de alumno son lápidas (matrícula + hora), no borrados | Así se propagan a las demás casetas sin dejar datos personales en la nube |
+| 2026-11-23 | El teléfono del alumno nunca usa Firestore | Lo sube la caseta que lo aprueba; así las reglas no tienen que confiar en alumnos |
+| 2026-11-23 | El módulo `server/` (Ktor + PostgreSQL) queda intacto y sin commit | Decisión del usuario: se evalúa después |

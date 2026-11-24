@@ -96,18 +96,52 @@ O ábrelo en Android Studio → *Open* → selecciona la carpeta → espera el *
 ### Actualizar desde la v1.1.x
 No hace falta desinstalar: la base de datos migra sola (v1 → v2) conservando alumnos, bitácora, visitantes e incidencias, y se eliminan las plantillas faciales. Los alumnos ya registrados aparecen como **«Sin QR»**: deben abrir *Soy alumno* en su teléfono, volver a registrarse y mostrar su QR de registro al guardia para ligar su llave.
 
-## Firebase (opcional)
+## Firebase: red de casetas (opcional)
 
-La app funciona 100 % sin conexión. Para sincronizar la bitácora con Firestore:
+La app funciona 100 % sin conexión. Con Firebase, las casetas forman una red: lo que aprueba la caseta Norte entra por la Sur segundos después, y la bitácora, los visitantes y las incidencias quedan en un solo lugar.
+
+### Qué se comparte
+
+| Colección | Qué guarda | Sentido |
+|---|---|---|
+| `students/{matricula}` | Estatus, aprobación y **llave pública** del alumno | Ida y vuelta, en tiempo real. Gana el cambio más reciente (`updatedAtMs`) |
+| `access_events/{syncKey}` | Bitácora de entradas | Solo subida (idempotente) |
+| `visitors/{uid}_{id}`, `incidents/{uid}_{id}` | Copia central de visitantes e incidencias | Solo subida |
+| `casetas/{uid}` | Alta de cada caseta: `{ nombre, activa }` | Solo se escribe desde la consola |
+
+El teléfono del alumno **nunca** se conecta a Firestore: su registro lo sube la caseta que aprueba su QR. Una baja de datos deja en la nube solo una «lápida» con la matrícula y la hora.
+
+### Configurarlo (una vez)
 
 1. Crea un proyecto en [Firebase Console](https://console.firebase.google.com/) y registra **dos** apps Android: `edu.utcj.acceso` (release) y `edu.utcj.acceso.debug` (debug).
-2. En el proyecto, crea una base de datos **Cloud Firestore**.
-3. Descarga `google-services.json` (incluye ambas apps) a `app/`. Está en `.gitignore`: **no lo subas**.
-4. Sincroniza Gradle y compila. Nada más.
+2. **Authentication → Método de acceso → Anónimo**: actívalo. Cada caseta obtiene así una identidad sin contraseñas en la app.
+3. **Firestore Database → Crear base de datos** en modo producción (región sugerida: `us-south1` o `nam5`).
+4. Publica las reglas del repositorio. Sin ellas nadie puede leer ni escribir:
+   ```bash
+   npm install -g firebase-tools
+   firebase login
+   firebase use --add          # elige tu proyecto
+   firebase deploy --only firestore:rules
+   ```
+   (O copia `firestore.rules` en Firestore → Reglas → Publicar.)
+5. Descarga `google-services.json` (incluye ambas apps) a `app/`. Está en `.gitignore`: **no lo subas**. Sincroniza Gradle y compila.
 
-Al existir `app/google-services.json`, `app/build.gradle.kts` aplica el plugin `com.google.gms.google-services` y genera `BuildConfig.FIREBASE_ENABLED = true`. `FirestoreDataSource` escribe cada evento en `access_events/{syncKey}`; usar `syncKey` como ID hace la escritura idempotente.
+### Dar de alta cada caseta
 
-Sin el archivo, la app compila igual, y el worker marca los eventos como sincronizados localmente para vaciar la cola.
+1. En el teléfono o tableta de la caseta, entra como guardia: **Configuración → Red de casetas** muestra *Falta dar de alta esta caseta* y su **ID**. Toca *Copiar ID*.
+2. En Firestore, crea el documento `casetas/<ese ID>` con los campos `nombre` (string, p. ej. `Caseta Norte`) y `activa` (boolean, `true`).
+3. En la caseta, toca *Ya la dieron de alta*. Debe decir **Conectada como «Caseta Norte»** y sube sola lo que tenía pendiente.
+
+Para dar de baja una caseta (teléfono perdido), cambia `activa` a `false`: deja de leer y escribir al instante.
+
+### Cómo funciona
+
+- `CasetaLink` inicia la sesión anónima y lee `casetas/{uid}`. Sin red usa la copia local de Firestore.
+- `CasetaOutbox` anota en `sync_queue` cada cambio hecho por un guardia; `SyncWorker` lo sube cuando hay red (alumnos con una transacción que solo escribe si es más nuevo).
+- `StudentRemoteSync` escucha `students` mientras la caseta esté conectada, con un cursor en la hora del servidor (`serverUpdatedAt`), y aplica a Room con la misma regla. Lo que llega nunca se vuelve a subir.
+- Las reglas exigen caseta activa, `deviceUid == request.auth.uid`, `serverUpdatedAt == request.time` y, en alumnos, que `updatedAtMs` crezca.
+
+Sin `google-services.json`, la app compila igual, la tarjeta dice *Esta caseta trabaja sola* y el worker marca los eventos como sincronizados localmente.
 
 ## Estructura
 
@@ -118,10 +152,10 @@ app/src/main/java/edu/utcj/acceso/
   domain/qr        QrCodec (formato), QrCrypto (firma/verificación ECDSA), AccessDecision (reglas del guardia)
   data/qr          AndroidKeystoreQrKeyStore (llave del alumno), QrAccessService (verificación + nonces + bitácora)
   data/local       Room: entidades, DAOs (incl. UsedNonceDao), AppDatabase + migraciones, Converters
-  data/remote      FirestoreDataSource, StudentStatusCsvDataSource
+  data/remote      FirestoreDataSource, CasetaLink (alta de la caseta), StudentRemoteMapper, StudentStatusCsvDataSource
   data/repository  Student, AccessLog, Auth, Sync, Settings, Visitor, Incident
   data/security    PasswordHasher, GuardAuthManager, SecurePrefs, KeyValueStore
-  data/sync        SyncWorker, SyncQueue
+  data/sync        SyncWorker, SyncQueue, CasetaOutbox (qué compartir), StudentRemoteSync (qué llega)
   domain/model     Student, AccessEvent, Visitor, Incident, ConsentRecord, GuardSession
   domain/analytics DashboardCalculator, AlertsEngine
   domain/validation RegistrationValidator
@@ -153,7 +187,9 @@ Todo lo visible de la marca vive en un solo lugar:
 ## Limitaciones conocidas
 
 - **Llave por teléfono**: la llave privada vive en el Keystore del teléfono del alumno y no se puede exportar. Si cambia de teléfono, borra datos o desinstala, debe registrarse de nuevo y mostrar el nuevo QR de registro al guardia (la aprobación reemplaza la llave anterior).
-- **Aprobación local**: cada teléfono del guardia/kiosco guarda sus propias aprobaciones, llaves públicas y nonces usados (sin servidor). Con varias casetas, el alumno debe aprobarse en cada dispositivo (o sincronizar `students` por Firestore, pendiente).
+- **Aprobación local sin Firebase**: sin la red de casetas, cada dispositivo guarda sus propias aprobaciones y el alumno debe aprobarse en cada uno. Con Firebase se comparten (ver arriba).
+- **Nonces por caseta**: la lista anti-repetición no se comparte. Un mismo QR podría usarse en dos casetas distintas dentro de su vigencia (60 s); dentro de una misma caseta, no.
+- **Salida de visitantes**: se registra en la caseta por la que entraron; las demás ven la copia en Firestore, pero no la marcan.
 - **El teléfono del alumno no sabe cuándo lo aprueban**: por eso hay un botón *Ya me aprobaron*; el QR de acceso siempre se puede generar y es el guardia quien decide.
 - **Relojes**: la vigencia depende de la hora de ambos teléfonos; se toleran ±30 s. Un teléfono con la hora muy desfasada verá «QR vencido» o «Hora del QR inválida».
 - **Capturas de pantalla**: un QR copiado sirve hasta que vence o se usa una vez en ese dispositivo; por eso la vigencia es corta y el guardia puede limitar la máxima (5 min por defecto).

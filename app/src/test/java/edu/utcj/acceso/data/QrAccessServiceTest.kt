@@ -13,6 +13,8 @@ import edu.utcj.acceso.data.remote.StudentStatusCsvDataSource
 import edu.utcj.acceso.data.repository.AccessLogRepository
 import edu.utcj.acceso.data.repository.SettingsRepository
 import edu.utcj.acceso.data.repository.StudentRepository
+import edu.utcj.acceso.data.security.GuardAuthManager
+import edu.utcj.acceso.data.sync.CasetaOutbox
 import edu.utcj.acceso.data.sync.SyncQueue
 import edu.utcj.acceso.domain.model.AccessMethod
 import edu.utcj.acceso.domain.model.AccessResult
@@ -56,7 +58,8 @@ class QrAccessServiceTest {
         db = Room.inMemoryDatabaseBuilder(ctx, AppDatabase::class.java).allowMainThreadQueries().build()
         settings = SettingsRepository(MemoryKeyValueStore())
         settings.setHours(6, 22)
-        students = StudentRepository(db.studentDao(), StudentStatusCsvDataSource(ctx))
+        val outbox = CasetaOutbox(ctx, SyncQueue(db.syncQueueDao()), GuardAuthManager(MemoryKeyValueStore()))
+        students = StudentRepository(db.studentDao(), StudentStatusCsvDataSource(ctx), outbox)
         service = QrAccessService(students, db.usedNonceDao(), settings, AccessLogRepository(db.accessEventDao(), SyncQueue(db.syncQueueDao()), ctx))
     }
 

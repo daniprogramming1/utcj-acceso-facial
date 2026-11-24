@@ -1,5 +1,6 @@
 package edu.utcj.acceso.data.repository
 
+import edu.utcj.acceso.data.remote.CasetaLink
 import edu.utcj.acceso.data.security.AuthOutcome
 import edu.utcj.acceso.data.security.GuardAuthManager
 import edu.utcj.acceso.domain.model.GuardSession
@@ -11,7 +12,8 @@ import javax.inject.Singleton
 
 @Singleton
 class AuthRepository @Inject constructor(
-    private val guardAuth: GuardAuthManager
+    private val guardAuth: GuardAuthManager,
+    private val casetaLink: CasetaLink
 ) {
     private val _session = MutableStateFlow<GuardSession?>(null)
     val session: StateFlow<GuardSession?> = _session.asStateFlow()
@@ -24,6 +26,8 @@ class AuthRepository @Inject constructor(
         val result = guardAuth.setPassword(password, name)
         if (result is AuthOutcome.Success) {
             _session.value = GuardSession(GuardAuthManager.DEFAULT_GUARD_ID, result.displayName)
+            // Al crear la contraseña este teléfono se vuelve caseta: se conecta a la red de casetas.
+            casetaLink.refreshInBackground()
         }
         return result
     }
@@ -32,6 +36,8 @@ class AuthRepository @Inject constructor(
         val result = guardAuth.verifyPassword(password)
         if (result is AuthOutcome.Success) {
             _session.value = GuardSession(GuardAuthManager.DEFAULT_GUARD_ID, result.displayName)
+            // Cada turno nuevo revisa el alta (p. ej. si el administrador la acaba de dar).
+            casetaLink.refreshInBackground()
         }
         return result
     }

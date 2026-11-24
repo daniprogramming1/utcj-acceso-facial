@@ -1,5 +1,6 @@
 package edu.utcj.acceso.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -25,7 +26,13 @@ data class StudentEntity(
      * Llave pública EC P-256 (X.509, Base64) del teléfono del alumno. Con ella el guardia
      * verifica la firma de cada QR de acceso. La llave privada nunca sale del teléfono.
      */
-    val publicKey: String? = null
+    val publicKey: String? = null,
+    /**
+     * Momento (reloj del dispositivo) del último cambio hecho por un guardia o por el CSV.
+     * Decide qué versión gana al sincronizar casetas por Firestore («gana el más reciente»).
+     * 0 = dato sembrado localmente (CSV de ejemplo): nunca pisa lo que ya está en la nube.
+     */
+    @ColumnInfo(defaultValue = "0") val updatedAtMs: Long = 0L
 )
 
 /**

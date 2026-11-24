@@ -30,7 +30,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun evalResultDao(): EvalResultDao
 
     companion object {
-        const val VERSION = 2
+        const val VERSION = 3
         const val NAME = "acceso_utcj.db"
 
         /**
@@ -53,6 +53,16 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
-        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2)
+        /**
+         * v2 → v3: students + updatedAtMs para sincronizar casetas por Firestore.
+         * Las filas existentes quedan en 0: la versión de la nube (si la hay) gana.
+         */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `students` ADD COLUMN `updatedAtMs` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
     }
 }

@@ -2,6 +2,7 @@ package edu.utcj.acceso.data.repository
 
 import edu.utcj.acceso.data.local.IncidentDao
 import edu.utcj.acceso.data.local.IncidentEntity
+import edu.utcj.acceso.data.sync.CasetaOutbox
 import edu.utcj.acceso.domain.model.Incident
 import edu.utcj.acceso.domain.model.IncidentCategory
 import kotlinx.coroutines.flow.Flow
@@ -11,7 +12,8 @@ import javax.inject.Singleton
 
 @Singleton
 class IncidentRepository @Inject constructor(
-    private val dao: IncidentDao
+    private val dao: IncidentDao,
+    private val outbox: CasetaOutbox
 ) {
     fun observeAll(): Flow<List<Incident>> = dao.observeAll().map { it.map(::toDomain) }
 
@@ -21,15 +23,19 @@ class IncidentRepository @Inject constructor(
         guard: String,
         photoUri: String? = null,
         matricula: String? = null
-    ): Long = dao.insert(
-        IncidentEntity(
-            category = category,
-            description = description,
-            photoUri = photoUri,
-            reportedByGuard = guard,
-            relatedMatricula = matricula
+    ): Long {
+        val id = dao.insert(
+            IncidentEntity(
+                category = category,
+                description = description,
+                photoUri = photoUri,
+                reportedByGuard = guard,
+                relatedMatricula = matricula
+            )
         )
-    )
+        outbox.incidentReported(id)
+        return id
+    }
 
     private fun toDomain(e: IncidentEntity) = Incident(
         id = e.id,

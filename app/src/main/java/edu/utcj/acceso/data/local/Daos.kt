@@ -110,6 +110,9 @@ interface VisitorDao {
     @Query("SELECT * FROM visitors WHERE salidaMs IS NULL ORDER BY entradaMs DESC")
     fun observeInside(): Flow<List<VisitorEntity>>
 
+    @Query("SELECT * FROM visitors WHERE id = :id LIMIT 1")
+    suspend fun getById(id: Long): VisitorEntity?
+
     @Query("UPDATE visitors SET salidaMs = :outMs WHERE id = :id")
     suspend fun markExit(id: Long, outMs: Long)
 }
@@ -118,6 +121,9 @@ interface VisitorDao {
 interface IncidentDao {
     @Insert
     suspend fun insert(i: IncidentEntity): Long
+
+    @Query("SELECT * FROM incidents WHERE id = :id LIMIT 1")
+    suspend fun getById(id: Long): IncidentEntity?
 
     @Query("SELECT * FROM incidents ORDER BY datetimeMs DESC")
     fun observeAll(): Flow<List<IncidentEntity>>

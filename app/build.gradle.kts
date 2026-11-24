@@ -123,9 +123,10 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.coroutines.play.services)
 
-    // Firebase (Firestore). Solo se usa si BuildConfig.FIREBASE_ENABLED es true.
+    // Firebase (Firestore + Auth anónima por caseta). Solo se usa si BuildConfig.FIREBASE_ENABLED es true.
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.firestore)
+    implementation(libs.firebase.auth)
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
