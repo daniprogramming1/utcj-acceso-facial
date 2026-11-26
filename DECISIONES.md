@@ -48,3 +48,14 @@ Una línea por decisión: qué se decidió y por qué.
 | 2026-11-25 | La sesión del alumno usa una instancia de Firebase aparte («alumno») | En un teléfono que también es caseta, entrar como alumno no rompe la sesión anónima de la caseta |
 | 2026-11-25 | Si la nube dice «aprobado» con la llave de este teléfono, el pase se activa solo | Sustituye al botón «Ya me aprobaron» para quien conecta su cuenta; si la llave no coincide, se le pide registrarse de nuevo |
 | 2026-11-25 | Tenant `common` mientras se prueba; en producción, el ID de tenant de la UTCJ | Con `common` entran cuentas personales; el tenant institucional limita la entrada a cuentas de la UTCJ |
+| 2026-11-25 | Rediseño v3: estructura de credencial digital universitaria con identidad oficial UTCJ; reemplaza «Atardecer de frontera» | Decisión del usuario: que la app se reconozca como institucional |
+| 2026-11-25 | Sin plan Blaze: la foto irá comprimida dentro de Firestore y los avisos solo dentro de la app (sin push) | Storage y Cloud Functions exigen tarjeta; el volumen cabe en Firestore (≤ 1 MB por documento) |
+| 2026-11-25 | Se conserva un «Pase vivo» discreto en el reverso de la credencial | Es defensa contra capturas, no solo decoración |
+| 2026-11-25 | Colores oficiales del SVG de siglas (#009778) y de las plecas de la plantilla; el theme1.xml no se usa | El tema de la plantilla es el genérico «Office», no la paleta UTCJ |
+| 2026-11-25 | Botones en #007960 (verde UTCJ oscurecido); #009778 solo en logo y formas | El verde oficial con texto blanco da 3.7:1 y no pasa AA |
+| 2026-11-25 | Barra superior y splash en azul marino oficial #042642 | Es el oscuro institucional; un casi-negro inventado no hace falta |
+| 2026-11-25 | Ícono y splash: logo verde sobre marino, no sobre el verde primario | Sobre verde el logo desaparece y el manual no permite recolorearlo |
+| 2026-11-25 | Estados: denegado #991B1B y pendiente #A16207 (antes #B91C1C / #B45309) | Con deuteranopía rojo y ámbar se confundían (ΔE 9.9); ahora ≥ 15, verificado en ColorBlindnessTest |
+| 2026-11-25 | Montserrat (OFL) en títulos en lugar de Bricolage Grotesque | No hay manual UTCJ con fuente libre para apps; es la alternativa acordada |
+| 2026-11-25 | StatusPill siempre lleva ícono (uno por tono) | Ningún estado debe comunicarse solo con color |
+| 2026-11-25 | Fase 1 cambia valores de los tokens sin renombrarlos | Evita tocar ~40 llamadas; las pantallas se rehacen en las Fases 2–5 |

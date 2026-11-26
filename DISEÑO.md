@@ -2,6 +2,36 @@
 
 > Dirección de producto y diseño. Las reglas generales están en `CLAUDE.md`; las fases, en `PLAN.md`; las decisiones, en `DECISIONES.md`.
 
+## 0. Identidad institucional UTCJ (v3, noviembre 2026) — vigente
+
+Desde la v3 la app adopta la **estructura de una credencial digital universitaria** (barra superior oscura, credencial con frente y reverso, barra inferior de secciones) con la **identidad oficial de la UTCJ**. Reemplaza la dirección visual «Atardecer de frontera» (§3); el resto del documento queda como historial. Del Pase vivo se conserva una versión discreta en el reverso de la credencial, como defensa contra capturas.
+
+### Origen de los colores (no se inventó ninguno)
+| Color | Valor | Fuente |
+|---|---|---|
+| Verde UTCJ | `#009778` | `branding/original/siglas.zip` → `Recurso 2.svg` (exacto) |
+| Azul marino | `#042642` | Plantilla oficial `presentacion-9-enero.pptx` → `image2.jpg` (pleca) |
+| Azul medio | `#003F86` | Misma pleca |
+| Azul cielo | `#00ACEA` | Misma pleca |
+| Gris | `#C1C1C1` | Franja gris de la esquina de la plantilla |
+
+El `theme1.xml` de la plantilla es el tema genérico «Office» de Microsoft y **no** se usó.
+
+### Roles
+| Rol | Color | Por qué |
+|---|---|---|
+| Barra superior y fondos oscuros | Azul marino `#042642` | Oficial; blanco encima 15.4:1 |
+| Botones y enlaces | Verde UTCJ oscurecido `#007960` | El verde oficial con blanco da 3.7:1 (no pasa AA); este da 5.4:1 |
+| Logotipo, formas, íconos grandes | Verde UTCJ `#009778` | Sin recolorear |
+| Información | Azul medio `#003F86` | Oficial; 9.4:1 sobre el fondo |
+| Formas y plecas | Cielo, marino, azul medio, gris, verde | Nunca texto sobre azul cielo o gris |
+| Permitido / denegado / pendiente | `#15803D` / `#991B1B` / `#A16207` (oscuro: `#4ADE80` / `#F43F5E` / `#FBBF24`) | Separados de la marca y distinguibles con protanopía y deuteranopía (ΔE ≥ 15, `ColorBlindnessTest`); siempre con ícono + texto |
+
+### Tipografía, logotipo y formas
+- **Tipografía:** Montserrat (OFL, títulos) + Atkinson Hyperlegible (lectura), dentro de la app. No hay manual con una fuente libre para apps.
+- **Logotipo:** siglas oficiales como VectorDrawable (`ic_brand_logo.xml`), sin deformar ni recolorear. El escudo no se usa. Ícono adaptativo y splash: logo verde sobre azul marino (sobre el verde primario desaparecería).
+- **Lenguaje gráfico** (`ui/components/InstitutionalShapes.kt`): plecas diagonales con la pendiente de la plantilla, cuartos de círculo verdes y bloques azules. Composiciones propias, decorativas y ocultas a TalkBack.
+
 ## 1. Concepto
 
 Acceso UTCJ convierte el teléfono del alumno en su **pase de entrada**: un QR firmado que se renueva solo y no se puede copiar.
