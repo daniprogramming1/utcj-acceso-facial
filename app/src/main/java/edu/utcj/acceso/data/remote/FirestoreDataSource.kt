@@ -30,9 +30,9 @@ data class RemoteStudentChange(val student: RemoteStudent, val serverUpdatedAtMs
  * Colecciones (ver `firestore.rules` en la raíz):
  * - `access_events/{syncKey}` — bitácora; `syncKey` como ID ⇒ reintentos idempotentes.
  * - `students/{matricula}` — alumnos compartidos entre casetas; gana el `updatedAtMs` mayor.
- * - `visitors/{uid}_{idLocal}`, `incidents/{uid}_{idLocal}` — copia central por caseta.
+ * - `visitors/{casetaId}_{idLocal}`, `incidents/{casetaId}_{idLocal}` — copia central por caseta.
  *
- * Toda escritura lleva `deviceUid` (la caseta que la hizo) y `serverUpdatedAt` (hora del servidor),
+ * Toda escritura lleva `casetaId` (la caseta), `uploadedBy` (la cuenta que sube) y `serverUpdatedAt` (hora del servidor),
  * que las reglas verifican.
  */
 @Singleton
@@ -51,16 +51,16 @@ class FirestoreDataSource @Inject constructor() {
 
     private val db: FirebaseFirestore by lazy { FirebaseFirestore.getInstance() }
 
-    /** `deviceUid` es `null` solo cuando Firebase está desactivado: el evento queda «sincronizado localmente». */
-    suspend fun uploadAccessEvent(event: AccessEventEntity, deviceUid: String?): Boolean {
-        if (!isEnabled || deviceUid == null) return !isEnabled
+    /** `stamp` es `null` solo cuando Firebase está desactivado: el evento queda «sincronizado localmente». */
+    suspend fun uploadAccessEvent(event: AccessEventEntity, stamp: CasetaStamp?): Boolean {
+        if (!isEnabled || stamp == null) return !isEnabled
         if (event.syncKey.isBlank()) {
             Log.w(TAG, "Evento ${event.id} sin syncKey; no se sube")
             return false
         }
         return write("evento ${event.syncKey}") {
             db.collection(COLLECTION_ACCESS_EVENTS).document(event.syncKey)
-                .set(event.toFirestoreMap(deviceUid), SetOptions.merge()).await()
+                .set(event.toFirestoreMap(stamp), SetOptions.merge()).await()
         }
     }
 
@@ -68,17 +68,18 @@ class FirestoreDataSource @Inject constructor() {
      * Sube el alumno solo si es más nuevo que lo que hay en la nube (transacción).
      * Si la nube ya tiene algo más reciente no escribe: el listener lo traerá a Room.
      */
-    suspend fun uploadStudent(entity: StudentEntity, deviceUid: String): Boolean =
-        writeIfNewer(entity.matricula, entity.updatedAtMs, StudentRemoteMapper.toMap(entity, deviceUid))
+    suspend fun uploadStudent(entity: StudentEntity, stamp: CasetaStamp): Boolean =
+        writeIfNewer(entity.matricula, entity.updatedAtMs, StudentRemoteMapper.toMap(entity, stamp))
 
     /** Borra los datos personales de la nube dejando solo una lápida con matrícula y hora. */
-    suspend fun uploadStudentTombstone(matricula: String, deletedAtMs: Long, deviceUid: String): Boolean =
-        writeIfNewer(matricula, deletedAtMs, StudentRemoteMapper.tombstone(matricula, deletedAtMs, deviceUid))
+    suspend fun uploadStudentTombstone(matricula: String, deletedAtMs: Long, stamp: CasetaStamp): Boolean =
+        writeIfNewer(matricula, deletedAtMs, StudentRemoteMapper.tombstone(matricula, deletedAtMs, stamp))
 
-    suspend fun uploadVisitor(v: VisitorEntity, deviceUid: String): Boolean = write("visitante ${v.id}") {
-        db.collection(COLLECTION_VISITORS).document("${deviceUid}_${v.id}").set(
+    suspend fun uploadVisitor(v: VisitorEntity, stamp: CasetaStamp): Boolean = write("visitante ${v.id}") {
+        db.collection(COLLECTION_VISITORS).document("${stamp.casetaId}_${v.id}").set(
             mapOf(
-                "deviceUid" to deviceUid,
+                "casetaId" to stamp.casetaId,
+                "uploadedBy" to stamp.uploaderUid,
                 "localId" to v.id,
                 "nombre" to v.nombre,
                 "motivo" to v.motivo,
@@ -91,10 +92,11 @@ class FirestoreDataSource @Inject constructor() {
         ).await()
     }
 
-    suspend fun uploadIncident(i: IncidentEntity, deviceUid: String): Boolean = write("incidente ${i.id}") {
-        db.collection(COLLECTION_INCIDENTS).document("${deviceUid}_${i.id}").set(
+    suspend fun uploadIncident(i: IncidentEntity, stamp: CasetaStamp): Boolean = write("incidente ${i.id}") {
+        db.collection(COLLECTION_INCIDENTS).document("${stamp.casetaId}_${i.id}").set(
             mapOf(
-                "deviceUid" to deviceUid,
+                "casetaId" to stamp.casetaId,
+                "uploadedBy" to stamp.uploaderUid,
                 "localId" to i.id,
                 "datetimeMs" to i.datetimeMs,
                 "category" to i.category.name,
@@ -160,9 +162,11 @@ class FirestoreDataSource @Inject constructor() {
         false
     }
 
-    private fun AccessEventEntity.toFirestoreMap(deviceUid: String): Map<String, Any?> = mapOf(
+    private fun AccessEventEntity.toFirestoreMap(stamp: CasetaStamp): Map<String, Any?> = mapOf(
         "syncKey" to syncKey,
-        "deviceUid" to deviceUid,
+        "casetaId" to stamp.casetaId,
+        "uploadedBy" to stamp.uploaderUid,
+        "guardUid" to guardUid,
         "datetimeMs" to datetimeMs,
         "matricula" to matricula,
         "nombre" to nombre,

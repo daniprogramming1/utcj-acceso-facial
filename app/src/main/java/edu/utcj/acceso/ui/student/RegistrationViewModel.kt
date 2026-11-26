@@ -3,6 +3,7 @@ package edu.utcj.acceso.ui.student
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import edu.utcj.acceso.data.auth.AccountRepository
 import edu.utcj.acceso.data.repository.SettingsRepository
 import edu.utcj.acceso.data.repository.StudentRepository
 import edu.utcj.acceso.domain.model.StudentStatus
@@ -38,7 +39,9 @@ data class RegistrationUi(
     val saving: Boolean = false,
     val checking: Boolean = false,
     val error: String? = null,
-    val savedStatus: StudentStatus? = null
+    val savedStatus: StudentStatus? = null,
+    /** La matrícula viene de la cuenta institucional verificada: no se puede editar. */
+    val matriculaLocked: Boolean = false
 ) {
     /**
      * Validación en vivo: el error aparece mientras escribe, salvo «demasiado corta», que solo se
@@ -63,13 +66,20 @@ data class RegistrationUi(
 class RegistrationViewModel @Inject constructor(
     private val students: StudentRepository,
     private val settings: SettingsRepository,
-    private val keys: QrKeyStore
+    private val keys: QrKeyStore,
+    private val accounts: AccountRepository
 ) : ViewModel() {
 
     private val _ui = MutableStateFlow(RegistrationUi())
     val ui: StateFlow<RegistrationUi> = _ui.asStateFlow()
 
     init {
+        // La matrícula y el correo salen de la cuenta con sesión (al + matrícula @utcj.edu.mx).
+        viewModelScope.launch {
+            val account = accounts.current() ?: return@launch
+            val mat = accounts.studentMatricula(account) ?: return@launch
+            _ui.update { it.copy(matricula = mat, matriculaLocked = true, correo = it.correo.ifBlank { account.email }) }
+        }
         // «Actualizar mis datos»: precarga lo que ya está guardado en este teléfono.
         viewModelScope.launch {
             val s = settings.getRememberedStudent()?.let { students.get(it) } ?: return@launch
@@ -83,7 +93,9 @@ class RegistrationViewModel @Inject constructor(
         }
     }
 
-    fun onMatricula(v: String) = _ui.update { it.copy(matricula = v.take(RegistrationValidator.MATRICULA_MAX + 5)) }
+    fun onMatricula(v: String) = _ui.update {
+        if (it.matriculaLocked) it else it.copy(matricula = v.take(RegistrationValidator.MATRICULA_MAX + 5))
+    }
     fun onNombre(v: String) = _ui.update { it.copy(nombre = v.take(80)) }
     fun onCarrera(v: String) = _ui.update { it.copy(carrera = v.take(60)) }
     fun onGrupo(v: String) = _ui.update { it.copy(grupo = v.take(4)) }

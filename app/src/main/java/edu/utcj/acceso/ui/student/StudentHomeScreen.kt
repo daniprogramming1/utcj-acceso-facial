@@ -69,7 +69,8 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import edu.utcj.acceso.brand.BrandConfig
 import edu.utcj.acceso.data.remote.CloudPass
-import edu.utcj.acceso.data.remote.SignInOutcome
+import edu.utcj.acceso.data.auth.AccountRepository
+import edu.utcj.acceso.data.auth.SignInOutcome
 import edu.utcj.acceso.data.remote.StudentCloudAccount
 import edu.utcj.acceso.data.remote.StudentCloudState
 import edu.utcj.acceso.data.repository.SettingsRepository
@@ -142,7 +143,8 @@ class StudentHomeViewModel @Inject constructor(
     private val students: StudentRepository,
     private val settings: SettingsRepository,
     private val keys: QrKeyStore,
-    private val cloudAccount: StudentCloudAccount
+    private val cloudAccount: StudentCloudAccount,
+    private val accounts: AccountRepository
 ) : ViewModel() {
     val matricula: String? = settings.getRememberedStudent()
 
@@ -227,7 +229,7 @@ class StudentHomeViewModel @Inject constructor(
         viewModelScope.launch {
             _cloudSigningIn.value = true
             _cloudError.value = null
-            when (val outcome = cloudAccount.signIn(activity)) {
+            when (val outcome = accounts.signInWithMicrosoft(activity)) {
                 is SignInOutcome.Failed -> _cloudError.value = outcome.userMessage
                 SignInOutcome.Cancelled, SignInOutcome.Success -> Unit
             }
@@ -237,7 +239,7 @@ class StudentHomeViewModel @Inject constructor(
 
     fun signOutCloud() {
         _cloudError.value = null
-        cloudAccount.signOut()
+        accounts.signOut()
     }
 
     fun selectTab(t: StudentQrTab) { _tab.value = t }
@@ -278,7 +280,7 @@ class StudentHomeViewModel @Inject constructor(
 
     fun signOut() {
         stopAccessQr()
-        cloudAccount.signOut()
+        accounts.signOut()
         settings.setRememberedStudent(null)
     }
 }

@@ -53,6 +53,32 @@ fun ConsentContent(
     modifier: Modifier = Modifier
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(Spacing.lg)) {
+        PrivacyNoticeText()
+        AppCard(
+            modifier = Modifier.toggleable(value = accepted, role = Role.Checkbox, onValueChange = onAcceptedChange),
+            color = if (accepted) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = accepted, onCheckedChange = null)
+                Spacer(Modifier.width(Spacing.md))
+                Text(
+                    "He leído y acepto el tratamiento de mis datos personales",
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+            LinkButton("¿Ya tienes registro? Eliminar mis datos", onClick = onDeleteData)
+        }
+    }
+}
+
+/** Texto del aviso de privacidad: lo usan el registro y el enlace del inicio de sesión. */
+@Composable
+fun PrivacyNoticeText(modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(Spacing.lg)) {
         Column {
             Text("Aviso de privacidad", style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.size(Spacing.xs))
@@ -74,24 +100,6 @@ fun ConsentContent(
                     Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                 }
             }
-        }
-        AppCard(
-            modifier = Modifier.toggleable(value = accepted, role = Role.Checkbox, onValueChange = onAcceptedChange),
-            color = if (accepted) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = accepted, onCheckedChange = null)
-                Spacer(Modifier.width(Spacing.md))
-                Text(
-                    "He leído y acepto el tratamiento de mis datos personales",
-                    style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
-            LinkButton("¿Ya tienes registro? Eliminar mis datos", onClick = onDeleteData)
         }
     }
 }

@@ -2,13 +2,15 @@ package edu.utcj.acceso.data.remote
 
 import android.util.Log
 import com.google.firebase.FirebaseNetworkException
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.FirebaseAuthException
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Source
 import edu.utcj.acceso.BuildConfig
-import edu.utcj.acceso.data.security.GuardAuthManager
+import edu.utcj.acceso.data.auth.AccountRepository
+import edu.utcj.acceso.data.auth.GuardEligibility
+import edu.utcj.acceso.data.device.DeviceRole
+import edu.utcj.acceso.data.device.DeviceStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -22,37 +24,43 @@ import kotlinx.coroutines.tasks.await
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/** Quién firma lo que la caseta sube: la caseta (`casetas/{casetaId}`) y la cuenta con sesión. */
+data class CasetaStamp(val casetaId: String, val uploaderUid: String)
+
 /** En qué punto está este dispositivo dentro de la red de casetas. */
 sealed interface CasetaLinkState {
     /** Sin `google-services.json`: la caseta trabaja sola. */
     data object Disabled : CasetaLinkState
-    /** Teléfono de alumno (no tiene contraseña de guardia): nunca se conecta. */
+    /** Teléfono de alumno: nunca se conecta como caseta. */
     data object NotCaseta : CasetaLinkState
     data object Connecting : CasetaLinkState
-    /** Ya tiene identidad, pero falta darla de alta en `casetas/{uid}` desde Firebase Console. */
-    data class Pending(val deviceUid: String) : CasetaLinkState
-    data class Linked(val deviceUid: String, val casetaName: String) : CasetaLinkState
-    data class Failed(val deviceUid: String?, val userMessage: String) : CasetaLinkState
+    /** Nadie ha iniciado sesión con su cuenta en este teléfono (turnos solo con PIN). */
+    data object NeedsAccount : CasetaLinkState
+    /** La cuenta con sesión no está dada de alta como guardia, o está desactivada. */
+    data object GuardInactive : CasetaLinkState
+    /** Falta que el administrador active `casetas/{casetaId}`. */
+    data class Pending(val casetaId: String, val casetaName: String) : CasetaLinkState
+    data class Linked(val casetaId: String, val casetaName: String, val uploaderUid: String) : CasetaLinkState
+    data class Failed(val casetaId: String?, val userMessage: String) : CasetaLinkState
 }
 
 /**
- * Identidad de la caseta en Firebase.
- *
- * Cada teléfono/tableta de caseta inicia sesión de forma **anónima** (sin contraseñas en la app)
- * y obtiene un UID estable. Las reglas de Firestore solo dejan leer y escribir a los UID que un
- * administrador dio de alta a mano en `casetas/{uid}` con `activa: true`. Así, aunque alguien
- * extraiga la configuración de la app, no puede aprobarse a sí mismo.
+ * Alta de la caseta en Firebase. Para leer y escribir hacen falta tres cosas, que también exigen
+ * las reglas de Firestore: el teléfono es de guardia, la cuenta con sesión está en `guardias/{correo}`
+ * con `activa: true`, y `casetas/{casetaId}` tiene `activa: true`. Si el documento de la caseta no
+ * existe, se crea desactivado con su nombre para que el administrador solo tenga que activarlo.
  */
 @Singleton
 class CasetaLink @Inject constructor(
-    private val guardAuth: GuardAuthManager
+    private val device: DeviceStore,
+    private val accounts: AccountRepository
 ) {
     companion object {
         private const val TAG = "CasetaLink"
         const val COLLECTION_CASETAS = "casetas"
         const val FIELD_NOMBRE = "nombre"
         const val FIELD_ACTIVA = "activa"
-        private const val DEFAULT_CASETA_NAME = "Caseta sin nombre"
+        const val DEFAULT_CASETA_NAME = "Caseta sin nombre"
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -60,13 +68,13 @@ class CasetaLink @Inject constructor(
     private val _state = MutableStateFlow(baseState() ?: CasetaLinkState.Connecting)
     val state: StateFlow<CasetaLinkState> = _state.asStateFlow()
 
-    /** UID si la caseta está dada de alta; `null` en cualquier otro caso. */
-    val linkedUid: String? get() = (_state.value as? CasetaLinkState.Linked)?.deviceUid
+    /** Firma para subir datos, solo si la caseta está activa. */
+    val linkedStamp: CasetaStamp?
+        get() = (_state.value as? CasetaLinkState.Linked)?.let { CasetaStamp(it.casetaId, it.uploaderUid) }
 
-    /** Estados que no necesitan red. `null` = hay que preguntarle a Firebase. */
     private fun baseState(): CasetaLinkState? = when {
         !BuildConfig.FIREBASE_ENABLED -> CasetaLinkState.Disabled
-        !guardAuth.isPasswordSet() -> CasetaLinkState.NotCaseta
+        device.role.value != DeviceRole.GUARD -> CasetaLinkState.NotCaseta
         else -> null
     }
 
@@ -76,39 +84,69 @@ class CasetaLink @Inject constructor(
 
     suspend fun refresh(): CasetaLinkState = mutex.withLock {
         baseState()?.let { _state.value = it; return it }
+        val account = accounts.current()
+        if (account == null) {
+            _state.value = CasetaLinkState.NeedsAccount
+            return CasetaLinkState.NeedsAccount
+        }
         if (_state.value !is CasetaLinkState.Linked && _state.value !is CasetaLinkState.Pending) {
             _state.value = CasetaLinkState.Connecting
         }
-        var uid: String? = null
+        val casetaId = device.casetaId()
         val next = try {
-            val auth = FirebaseAuth.getInstance()
-            uid = auth.currentUser?.uid ?: auth.signInAnonymously().await().user?.uid
-            if (uid == null) {
-                CasetaLinkState.Failed(null, "Firebase no devolvió una identidad para esta caseta. Intenta de nuevo.")
-            } else {
-                readEnrollment(uid)
+            when (val guard = accounts.guardEligibility(account)) {
+                is GuardEligibility.Active -> readCaseta(casetaId, account.uid, account.email)
+                GuardEligibility.NotGuard, GuardEligibility.Inactive -> CasetaLinkState.GuardInactive
+                is GuardEligibility.Unknown -> CasetaLinkState.Failed(casetaId, guard.userMessage)
             }
         } catch (e: Exception) {
-            Log.w(TAG, "No se pudo conectar la caseta uid=$uid", e)
-            CasetaLinkState.Failed(uid, userMessageFor(e))
+            Log.w(TAG, "No se pudo revisar la caseta $casetaId", e)
+            CasetaLinkState.Failed(casetaId, userMessageFor(e))
         }
         _state.value = next
         next
     }
 
-    /** Lee el alta en el servidor; sin red usa la copia local de Firestore. */
-    private suspend fun readEnrollment(uid: String): CasetaLinkState {
-        val ref = FirebaseFirestore.getInstance().collection(COLLECTION_CASETAS).document(uid)
+    /** Lee el alta de la caseta; si no existe, la crea desactivada. Sin red usa la copia local. */
+    private suspend fun readCaseta(casetaId: String, uid: String, email: String): CasetaLinkState {
+        val ref = FirebaseFirestore.getInstance().collection(COLLECTION_CASETAS).document(casetaId)
         val doc = try {
             ref.get(Source.SERVER).await()
         } catch (e: FirebaseFirestoreException) {
             if (e.code != FirebaseFirestoreException.Code.UNAVAILABLE) throw e
             ref.get(Source.CACHE).await()
         }
-        return if (doc.exists() && doc.getBoolean(FIELD_ACTIVA) == true) {
-            CasetaLinkState.Linked(uid, doc.getString(FIELD_NOMBRE)?.takeIf { it.isNotBlank() } ?: DEFAULT_CASETA_NAME)
+        val name = doc.getString(FIELD_NOMBRE)?.takeIf { it.isNotBlank() }
+            ?: device.casetaName()
+            ?: DEFAULT_CASETA_NAME
+        if (!doc.exists()) {
+            ref.set(
+                mapOf(
+                    FIELD_NOMBRE to name,
+                    FIELD_ACTIVA to false,
+                    "creadaPor" to email,
+                    "creadaEn" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            return CasetaLinkState.Pending(casetaId, name)
+        }
+        return if (doc.getBoolean(FIELD_ACTIVA) == true) {
+            CasetaLinkState.Linked(casetaId, name, uid)
         } else {
-            CasetaLinkState.Pending(uid)
+            CasetaLinkState.Pending(casetaId, name)
+        }
+    }
+
+    /** Al restablecer el teléfono: desactiva su caseta hasta que el administrador la reactive. */
+    suspend fun deactivate(): Boolean {
+        if (!BuildConfig.FIREBASE_ENABLED || accounts.current() == null) return false
+        return try {
+            FirebaseFirestore.getInstance().collection(COLLECTION_CASETAS).document(device.casetaId())
+                .update(FIELD_ACTIVA, false).await()
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "No se pudo desactivar la caseta", e)
+            false
         }
     }
 
@@ -116,10 +154,8 @@ class CasetaLink @Inject constructor(
         e is FirebaseNetworkException ||
             (e is FirebaseFirestoreException && e.code == FirebaseFirestoreException.Code.UNAVAILABLE) ->
             "Sin conexión con la red de casetas. Seguimos trabajando sin internet y lo reintentamos solos."
-        e is FirebaseAuthException && e.errorCode == "ERROR_OPERATION_NOT_ALLOWED" ->
-            "Falta activar el acceso anónimo en Firebase Console (Authentication → Método de acceso)."
         e is FirebaseFirestoreException && e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED ->
             "Firebase rechazó la consulta. Revisa que las reglas de firestore.rules estén publicadas."
-        else -> "No pudimos conectar la caseta. Revisa la configuración de Firebase e intenta de nuevo."
+        else -> "No pudimos conectar la caseta. Intenta de nuevo en un momento."
     }
 }

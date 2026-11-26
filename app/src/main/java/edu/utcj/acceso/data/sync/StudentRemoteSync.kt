@@ -44,7 +44,7 @@ class StudentRemoteSync @Inject constructor(
         if (!remote.isEnabled || job?.isActive == true) return
         job = scope.launch {
             link.state
-                .map { (it as? CasetaLinkState.Linked)?.deviceUid }
+                .map { (it as? CasetaLinkState.Linked)?.casetaId }
                 .distinctUntilChanged()
                 .collectLatest { uid -> if (uid != null) listenWhileLinked() }
         }

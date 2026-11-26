@@ -22,7 +22,6 @@ import dagger.hilt.android.AndroidEntryPoint
 import edu.utcj.acceso.data.repository.SettingsRepository
 import edu.utcj.acceso.domain.model.ThemeMode
 import edu.utcj.acceso.ui.navigation.AccesoNavGraph
-import edu.utcj.acceso.ui.navigation.Routes
 import edu.utcj.acceso.ui.theme.AccesoUtcjTheme
 import edu.utcj.acceso.ui.theme.Motion
 import edu.utcj.acceso.util.LocalWindowSizeClass
@@ -49,7 +48,6 @@ class MainActivity : FragmentActivity() {
         }
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val home = if (settings.isOnboardingDone()) Routes.ROLE_SELECT else Routes.ONBOARDING
         setContent {
             val themeMode by settings.themeModeFlow.collectAsStateWithLifecycle()
             val dark = when (themeMode) {
@@ -69,11 +67,7 @@ class MainActivity : FragmentActivity() {
             CompositionLocalProvider(LocalWindowSizeClass provides calculateWindowSizeClass(this)) {
                 AccesoUtcjTheme(themeMode = themeMode) {
                     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                        AccesoNavGraph(
-                            homeDestination = home,
-                            onOnboardingFinished = { settings.setOnboardingDone() },
-                            isStudentRemembered = { settings.getRememberedStudent() != null }
-                        )
+                        AccesoNavGraph()
                     }
                 }
             }

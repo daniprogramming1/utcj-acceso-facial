@@ -68,7 +68,13 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import edu.utcj.acceso.BuildConfigProxy
 import edu.utcj.acceso.brand.BrandConfig
+import edu.utcj.acceso.data.device.DeviceResetter
 import edu.utcj.acceso.data.remote.CasetaLink
+import edu.utcj.acceso.data.repository.AuthRepository
+import edu.utcj.acceso.data.security.AuthOutcome
+import edu.utcj.acceso.ui.components.PasswordField
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import edu.utcj.acceso.data.remote.CasetaLinkState
 import edu.utcj.acceso.data.repository.SettingsRepository
 import edu.utcj.acceso.data.repository.StudentRepository
@@ -109,8 +115,20 @@ class SettingsViewModel @Inject constructor(
     private val students: StudentRepository,
     private val statusRepo: StudentStatusRepository,
     private val syncRepo: SyncRepository,
-    private val casetaLink: CasetaLink
+    private val casetaLink: CasetaLink,
+    private val auth: AuthRepository,
+    private val resetter: DeviceResetter
 ) : ViewModel() {
+    /**
+     * Restablece el dispositivo tras confirmar el PIN del guardia en turno.
+     * @return mensaje de error, o `null` si se restableció.
+     */
+    suspend fun resetDevice(pin: String): String? = when (val r = auth.requireReauth(pin.toCharArray())) {
+        is AuthOutcome.Success -> { resetter.reset(); null }
+        is AuthOutcome.Error -> r.message
+        is AuthOutcome.Locked -> "Demasiados intentos. Espera unos minutos."
+    }
+
     val sync: StateFlow<SyncUiState?> = syncRepo.observeStatus()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val caseta: StateFlow<CasetaLinkState> = casetaLink.state
@@ -119,7 +137,7 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             casetaLink.refresh()
             // Si quedó dada de alta, sube de una vez lo que esperaba en la cola.
-            if (casetaLink.linkedUid != null) syncRepo.triggerSync()
+            if (casetaLink.linkedStamp != null) syncRepo.triggerSync()
         }
     }
 
@@ -154,6 +172,7 @@ fun SettingsSection(vm: SettingsViewModel = hiltViewModel()) {
     val caseta by vm.caseta.collectAsStateWithLifecycle()
     val actions = LocalAdminActions.current
     val snackbar = remember { SnackbarHostState() }
+    var showReset by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -181,8 +200,25 @@ fun SettingsSection(vm: SettingsViewModel = hiltViewModel()) {
         onChangePassword = actions.onChangePassword,
         onLogout = actions.onLogout,
         onEvalMode = actions.onEvalMode,
-        onKiosk = actions.onKiosk
+        onKiosk = actions.onKiosk,
+        onResetDevice = { showReset = true }
     )
+    if (showReset) {
+        ResetDeviceDialog(
+            onConfirm = { pin ->
+                scope.launch {
+                    val error = vm.resetDevice(pin)
+                    if (error == null) {
+                        showReset = false
+                        actions.onRestart()
+                    } else {
+                        snackbar.showSnackbar(error)
+                    }
+                }
+            },
+            onDismiss = { showReset = false }
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -199,6 +235,7 @@ fun SettingsContent(
     onLogout: () -> Unit,
     onEvalMode: () -> Unit,
     onKiosk: () -> Unit,
+    onResetDevice: () -> Unit = {},
     caseta: CasetaLinkState = CasetaLinkState.Disabled,
     onRefreshCaseta: () -> Unit = {},
     onCasetaIdCopied: () -> Unit = {}
@@ -215,7 +252,7 @@ fun SettingsContent(
                 HoursCard(ui, onChange)
             }
             val right: @Composable ColumnScope.() -> Unit = {
-                SecurityCard(onChangePassword, onLogout)
+                SecurityCard(onChangePassword, onLogout, onResetDevice)
                 CasetaNetworkCard(caseta, onRefresh = onRefreshCaseta, onIdCopied = onCasetaIdCopied)
                 DataCard(sync, onImportCsv, onLoadSample, onSyncNow)
                 AboutCard(onVersionTap = {
@@ -407,9 +444,9 @@ private fun HoursCard(ui: SettingsUi, onChange: (SettingsUi) -> Unit) {
 }
 
 @Composable
-private fun SecurityCard(onChangePassword: () -> Unit, onLogout: () -> Unit) {
+private fun SecurityCard(onChangePassword: () -> Unit, onLogout: () -> Unit, onResetDevice: () -> Unit) {
     SettingsGroup("Seguridad", Icons.Rounded.Key, Tone.Danger) {
-        ActionRow("Cambiar contraseña", "Contraseña del personal de guardia", Icons.Rounded.Key, onChangePassword)
+        ActionRow("Cambiar mi PIN", "El PIN con el que abres tu turno en este teléfono", Icons.Rounded.Key, onChangePassword)
         HorizontalDivider()
         ActionRow("Cerrar sesión", null, Icons.AutoMirrored.Rounded.Logout, onLogout, danger = true)
     }
@@ -454,4 +491,31 @@ private fun AboutCard(onVersionTap: () -> Unit) {
         Text("Sin fotografías ni biometría · Solo datos personales del alumno", style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+}
+
+/** Confirma con el PIN antes de borrar todo y desactivar la caseta. */
+@Composable
+private fun ResetDeviceDialog(onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
+    var pin by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Rounded.WarningAmber, contentDescription = null) },
+        title = { Text("¿Restablecer este dispositivo?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                Text(
+                    "Se borra todo lo guardado en este teléfono: bitácora local, guardias, PIN y el perfil. " +
+                        "La caseta quedará desactivada hasta que el administrador la reactive.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                PasswordField(value = pin, onValueChange = { pin = it.filter(Char::isDigit).take(12) }, label = "Tu PIN")
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(pin) }, enabled = pin.isNotEmpty()) {
+                Text("Restablecer", color = MaterialTheme.colorScheme.error)
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
+    )
 }

@@ -3,7 +3,8 @@ package edu.utcj.acceso.data.sync
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import edu.utcj.acceso.BuildConfig
-import edu.utcj.acceso.data.security.GuardAuthManager
+import edu.utcj.acceso.data.device.DeviceRole
+import edu.utcj.acceso.data.device.DeviceStore
 import org.json.JSONObject
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -11,17 +12,16 @@ import javax.inject.Singleton
 /**
  * Anota en la cola lo que esta caseta debe compartir con las demás por Firestore.
  *
- * No hace nada si Firebase está desactivado o si el teléfono es de un alumno (no tiene contraseña
- * de guardia): el registro del alumno nunca se sube desde su propio teléfono; lo sube la caseta
+ * No hace nada si Firebase está desactivado o si el teléfono no tiene el perfil de guardia: el registro del alumno nunca se sube desde su propio teléfono; lo sube la caseta
  * que lo aprueba.
  */
 @Singleton
 class CasetaOutbox @Inject constructor(
     @ApplicationContext private val context: Context,
     private val syncQueue: SyncQueue,
-    private val guardAuth: GuardAuthManager
+    private val device: DeviceStore
 ) {
-    private val active: Boolean get() = BuildConfig.FIREBASE_ENABLED && guardAuth.isPasswordSet()
+    private val active: Boolean get() = BuildConfig.FIREBASE_ENABLED && device.role.value == DeviceRole.GUARD
 
     suspend fun studentChanged(matricula: String, updatedAtMs: Long) = enqueue(
         // Una clave por versión: un cambio nuevo nunca se pierde por estar otro en cola.

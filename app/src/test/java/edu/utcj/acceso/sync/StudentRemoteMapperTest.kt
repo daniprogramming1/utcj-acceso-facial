@@ -1,6 +1,7 @@
 package edu.utcj.acceso.sync
 
 import edu.utcj.acceso.data.local.StudentEntity
+import edu.utcj.acceso.data.remote.CasetaStamp
 import edu.utcj.acceso.data.remote.RemoteStudent
 import edu.utcj.acceso.data.remote.StudentMergeAction
 import edu.utcj.acceso.data.remote.StudentRemoteMapper
@@ -33,15 +34,15 @@ class StudentRemoteMapperTest {
 
     @Test
     fun roundTrip_keepsEveryField() {
-        val remote = StudentRemoteMapper.fromMap(ana.matricula, asFromServer(StudentRemoteMapper.toMap(ana, "uid-norte")))!!
+        val remote = StudentRemoteMapper.fromMap(ana.matricula, asFromServer(StudentRemoteMapper.toMap(ana, CasetaStamp("caseta-norte", "uid-norte"))))!!
         assertFalse(remote.deleted)
         assertEquals(ana, with(StudentRemoteMapper) { remote.toEntity() })
     }
 
     @Test
     fun tombstone_carriesNoPersonalData() {
-        val map = StudentRemoteMapper.tombstone("20231045", 5_000, "uid-sur")
-        assertEquals(setOf("matricula", "deleted", "updatedAtMs", "deviceUid"), map.keys)
+        val map = StudentRemoteMapper.tombstone("20231045", 5_000, CasetaStamp("caseta-sur", "uid-sur"))
+        assertEquals(setOf("matricula", "deleted", "updatedAtMs", "casetaId", "uploadedBy"), map.keys)
         val remote = StudentRemoteMapper.fromMap("20231045", map)!!
         assertTrue(remote.deleted)
         assertEquals(5_000, remote.updatedAtMs)
@@ -49,7 +50,7 @@ class StudentRemoteMapperTest {
 
     @Test
     fun fromMap_rejectsMalformedDocuments() {
-        val good = StudentRemoteMapper.toMap(ana, "uid")
+        val good = StudentRemoteMapper.toMap(ana, CasetaStamp("caseta", "uid"))
         assertNull(StudentRemoteMapper.fromMap("otra-matricula", good)) // ID ≠ matrícula
         assertNull(StudentRemoteMapper.fromMap(ana.matricula, good + ("status" to "VIP")))
         assertNull(StudentRemoteMapper.fromMap(ana.matricula, good - "updatedAtMs"))

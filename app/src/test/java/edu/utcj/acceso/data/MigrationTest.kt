@@ -62,6 +62,7 @@ class MigrationTest {
             assertNull(s.publicKey)
             val ev = db.accessEventDao().getSince(0).single()
             assertEquals(AccessMethod.FACE, ev.method) // la historia se conserva
+            assertNull(ev.guardUid) // v4: los eventos anteriores no tienen UID de guardia
             assertEquals(0, db.query("SELECT COUNT(*) FROM sqlite_master WHERE name='face_embeddings'", null).use { it.moveToFirst(); it.getInt(0) })
             assertEquals(1L, db.usedNonceDao().tryInsert(UsedNonceEntity("n1", "20230001", 10_000)))
             assertEquals(-1L, db.usedNonceDao().tryInsert(UsedNonceEntity("n1", "20230001", 10_000)))

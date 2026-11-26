@@ -9,6 +9,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -19,37 +21,38 @@ import androidx.navigation.navArgument
 import edu.utcj.acceso.ui.admin.AdminShell
 import edu.utcj.acceso.ui.admin.EvalModeScreen
 import edu.utcj.acceso.ui.admin.ManualEntryScreen
-import edu.utcj.acceso.ui.guard.ChangePasswordScreen
-import edu.utcj.acceso.ui.guard.FirstPasswordSetupScreen
-import edu.utcj.acceso.ui.guard.GuardLoginScreen
+import edu.utcj.acceso.ui.auth.LoginScreen
+import edu.utcj.acceso.ui.auth.PrivacyNoticeScreen
+import edu.utcj.acceso.ui.auth.ProfileSelectScreen
+import edu.utcj.acceso.ui.auth.StartViewModel
+import edu.utcj.acceso.ui.guard.ChangePinScreen
+import edu.utcj.acceso.ui.guard.GuardUnlockScreen
+import edu.utcj.acceso.ui.guard.PinSetupScreen
 import edu.utcj.acceso.ui.guard.ReauthScreen
 import edu.utcj.acceso.ui.kiosk.KioskScreen
-import edu.utcj.acceso.ui.onboarding.OnboardingScreen
-import edu.utcj.acceso.ui.role.RoleSelectScreen
 import edu.utcj.acceso.ui.splash.SplashScreen
 import edu.utcj.acceso.ui.student.DeleteDataScreen
 import edu.utcj.acceso.ui.student.RegistrationScreen
-import edu.utcj.acceso.ui.student.StudentAccessScreen
 import edu.utcj.acceso.ui.student.StudentHomeScreen
 import edu.utcj.acceso.ui.theme.AppTheme
 import edu.utcj.acceso.ui.theme.Motion
+import kotlinx.coroutines.launch
 import java.net.URLDecoder
 
 private typealias Enter = AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition
 private typealias Exit = AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition
 
 /**
- * Grafo principal. Siempre arranca en [Routes.SPLASH], que navega sola a [homeDestination]
- * y se elimina de la pila: «Atrás» desde la pantalla principal no vuelve a la bienvenida.
+ * Grafo principal. Arranca en [Routes.SPLASH] y [StartViewModel] decide a dónde ir según el perfil
+ * fijo del teléfono y la sesión: login, elegir perfil, credencial del alumno o turno del guardia.
  */
 @Composable
 fun AccesoNavGraph(
-    homeDestination: String,
-    onOnboardingFinished: () -> Unit,
-    isStudentRemembered: () -> Boolean,
-    nav: NavHostController = rememberNavController()
+    nav: NavHostController = rememberNavController(),
+    start: StartViewModel = hiltViewModel()
 ) {
     val reduced = AppTheme.reducedMotion
+    val scope = rememberCoroutineScope()
     val enter: Enter = {
         if (reduced) fadeIn(tween(Motion.SHORT))
         else fadeIn(tween(Motion.MEDIUM)) + slideInHorizontally(tween(Motion.MEDIUM, easing = Motion.emphasized)) { it / 8 }
@@ -64,7 +67,11 @@ fun AccesoNavGraph(
         else fadeOut(tween(Motion.SHORT)) + slideOutHorizontally(tween(Motion.MEDIUM)) { it / 8 }
     }
 
-    fun goRoleSelect() = nav.navigate(Routes.ROLE_SELECT) { popUpTo(0) { inclusive = true } }
+    /** Reemplaza toda la pila por [route] (sin «Atrás» a pantallas de acceso). */
+    fun goRoot(route: String) = nav.navigate(route) { popUpTo(0) { inclusive = true } }
+
+    /** Recalcula la pantalla de inicio (tras cerrar turno, cerrar sesión o restablecer). */
+    fun goStart() = scope.launch { goRoot(start.startRoute()) }
 
     NavHost(
         navController = nav,
@@ -74,55 +81,33 @@ fun AccesoNavGraph(
         popEnterTransition = popEnter,
         popExitTransition = popExit
     ) {
-        composable(
-            Routes.SPLASH,
-            exitTransition = { fadeOut(tween(Motion.MEDIUM)) }
-        ) {
-            SplashScreen(onFinished = {
-                nav.navigate(homeDestination) { popUpTo(Routes.SPLASH) { inclusive = true } }
-            })
+        composable(Routes.SPLASH, exitTransition = { fadeOut(tween(Motion.MEDIUM)) }) {
+            SplashScreen(onFinished = { goStart() })
         }
-        composable(Routes.ONBOARDING) {
-            OnboardingScreen(onFinish = {
-                onOnboardingFinished()
-                goRoleSelect()
-            })
+
+        // ---------- Acceso ----------
+        composable(Routes.LOGIN) {
+            LoginScreen(onNavigate = ::goRoot, onPrivacy = { nav.navigate(Routes.PRIVACY) })
         }
-        composable(Routes.ROLE_SELECT) {
-            RoleSelectScreen(
-                onStudent = {
-                    nav.navigate(if (isStudentRemembered()) Routes.STUDENT_HOME else Routes.STUDENT_REGISTER)
-                },
-                onStudentAccess = { nav.navigate(Routes.STUDENT_ACCESS) },
-                onGuard = { nav.navigate(Routes.GUARD_LOGIN) }
-            )
-        }
+        composable(Routes.PROFILE_SELECT) { ProfileSelectScreen(onNavigate = ::goRoot) }
+        composable(Routes.PRIVACY) { PrivacyNoticeScreen(onBack = { nav.popBackStack() }) }
 
         // ---------- Alumno ----------
         composable(Routes.STUDENT_REGISTER) {
             RegistrationScreen(
-                onGoHome = {
-                    nav.navigate(Routes.STUDENT_HOME) { popUpTo(Routes.ROLE_SELECT) }
-                },
-                onFinish = { goRoleSelect() },
-                onBack = { nav.popBackStack() },
+                onGoHome = { goRoot(Routes.STUDENT_HOME) },
+                onFinish = { goStart() },
+                onBack = { if (!nav.popBackStack()) goStart() },
                 onDeleteData = { nav.navigate(Routes.deleteData()) }
-            )
-        }
-        composable(Routes.STUDENT_ACCESS) {
-            StudentAccessScreen(
-                onOpenHome = { nav.navigate(Routes.STUDENT_HOME) { popUpTo(Routes.ROLE_SELECT) } },
-                onRegister = { nav.navigate(Routes.STUDENT_REGISTER) { popUpTo(Routes.ROLE_SELECT) } },
-                onBack = { nav.popBackStack() }
             )
         }
         composable(Routes.STUDENT_HOME) {
             StudentHomeScreen(
-                onBack = { nav.popBackStack() },
+                onBack = { goStart() },
                 onReRegister = { nav.navigate(Routes.STUDENT_REGISTER) },
                 onDeleteData = { mat -> nav.navigate(Routes.deleteData(mat)) },
-                onSignedOut = { goRoleSelect() },
-                onNeedAccess = { nav.navigate(Routes.STUDENT_ACCESS) { popUpTo(Routes.ROLE_SELECT) } }
+                onSignedOut = { goStart() },
+                onNeedAccess = { goRoot(Routes.STUDENT_REGISTER) }
             )
         }
         composable(
@@ -131,35 +116,31 @@ fun AccesoNavGraph(
         ) { entry ->
             DeleteDataScreen(
                 initialMatricula = URLDecoder.decode(entry.arguments?.getString("matricula").orEmpty(), "UTF-8"),
-                onDone = { goRoleSelect() },
+                onDone = { goStart() },
                 onBack = { nav.popBackStack() }
             )
         }
 
         // ---------- Personal de seguridad ----------
-        composable(Routes.GUARD_LOGIN) {
-            GuardLoginScreen(
-                onSuccess = { nav.navigate(Routes.ADMIN) { popUpTo(Routes.ROLE_SELECT) } },
-                onNeedSetup = { nav.navigate(Routes.FIRST_PASSWORD) { popUpTo(Routes.GUARD_LOGIN) { inclusive = true } } },
-                onBack = { nav.popBackStack() }
+        composable(Routes.GUARD_UNLOCK) {
+            GuardUnlockScreen(
+                onUnlocked = { goRoot(Routes.ADMIN) },
+                onOtherAccount = { nav.navigate(Routes.LOGIN) }
             )
         }
-        composable(Routes.FIRST_PASSWORD) {
-            FirstPasswordSetupScreen(
-                onDone = { nav.navigate(Routes.ADMIN) { popUpTo(Routes.ROLE_SELECT) } },
-                onBack = { goRoleSelect() }
-            )
+        composable(Routes.GUARD_PIN_SETUP) {
+            PinSetupScreen(onDone = { goRoot(Routes.ADMIN) }, onBack = { goRoot(Routes.LOGIN) })
         }
-        composable(Routes.CHANGE_PASSWORD) {
-            ChangePasswordScreen(onDone = { nav.popBackStack() }, onBack = { nav.popBackStack() })
+        composable(Routes.CHANGE_PIN) {
+            ChangePinScreen(onDone = { nav.popBackStack() }, onBack = { nav.popBackStack() })
         }
         composable(Routes.ADMIN) {
             AdminShell(
                 onKiosk = { nav.navigate(Routes.KIOSK) },
                 onManualEntry = { mat -> nav.navigate(Routes.manualEntry(mat)) },
-                onChangePassword = { nav.navigate(Routes.CHANGE_PASSWORD) },
+                onChangePassword = { nav.navigate(Routes.CHANGE_PIN) },
                 onEvalMode = { nav.navigate(Routes.EVAL_MODE) },
-                onLogout = { goRoleSelect() }
+                onLogout = { goStart() }
             )
         }
         composable(

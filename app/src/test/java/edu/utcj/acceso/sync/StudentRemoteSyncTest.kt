@@ -9,7 +9,8 @@ import edu.utcj.acceso.data.remote.CasetaLink
 import edu.utcj.acceso.data.remote.FirestoreDataSource
 import edu.utcj.acceso.data.remote.RemoteStudent
 import edu.utcj.acceso.data.remote.RemoteStudentChange
-import edu.utcj.acceso.data.security.GuardAuthManager
+import edu.utcj.acceso.data.auth.AccountRepository
+import edu.utcj.acceso.data.device.DeviceStore
 import edu.utcj.acceso.data.sync.StudentRemoteSync
 import edu.utcj.acceso.domain.model.StudentStatus
 import edu.utcj.acceso.testutil.MemoryKeyValueStore
@@ -35,7 +36,7 @@ class StudentRemoteSyncTest {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
         db = Room.inMemoryDatabaseBuilder(ctx, AppDatabase::class.java).allowMainThreadQueries().build()
         val prefs = MemoryKeyValueStore()
-        sync = StudentRemoteSync(CasetaLink(GuardAuthManager(prefs)), FirestoreDataSource(), db.studentDao(), prefs)
+        sync = StudentRemoteSync(CasetaLink(DeviceStore(prefs), AccountRepository(ctx)), FirestoreDataSource(), db.studentDao(), prefs)
     }
 
     @After

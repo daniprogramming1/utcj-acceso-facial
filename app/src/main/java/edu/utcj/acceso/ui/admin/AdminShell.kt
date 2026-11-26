@@ -138,6 +138,8 @@ data class AdminActions(
     val onChangePassword: () -> Unit = {},
     val onEvalMode: () -> Unit = {},
     val onLogout: () -> Unit = {},
+    /** Vuelve a la pantalla de inicio sin preguntar (tras restablecer el dispositivo). */
+    val onRestart: () -> Unit = {},
     val onNavigate: (AdminSection) -> Unit = {}
 )
 
@@ -187,6 +189,7 @@ fun AdminShell(
         onChangePassword = onChangePassword,
         onEvalMode = onEvalMode,
         onLogout = { confirmLogout = true },
+        onRestart = onLogout,
         onNavigate = { section = it }
     )
     AdminShellContent(
@@ -434,7 +437,7 @@ fun MoreSection(guardName: String, sync: SyncUiState?) {
             MoreItem(AdminSection.SETTINGS.icon, Tone.Neutral, "Configuración", "QR, horarios, seguridad y datos") { actions.onNavigate(AdminSection.SETTINGS) }
             HorizontalDivider(Modifier.padding(vertical = Spacing.sm))
             MoreItem(Icons.Rounded.Badge, Tone.Neutral, "Cambiar contraseña", null, actions.onChangePassword)
-            MoreItem(Icons.AutoMirrored.Rounded.Logout, Tone.Danger, "Cerrar sesión", null, actions.onLogout)
+            MoreItem(Icons.AutoMirrored.Rounded.Logout, Tone.Danger, "Cambiar de guardia", "Cierra tu turno; otro guardia entra con su PIN", actions.onLogout)
             Spacer(Modifier.height(Spacing.xl))
         }
     }

@@ -30,7 +30,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun evalResultDao(): EvalResultDao
 
     companion object {
-        const val VERSION = 3
+        const val VERSION = 4
         const val NAME = "acceso_utcj.db"
 
         /**
@@ -63,6 +63,13 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
-        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
+        /** v3 → v4: cada evento de bitácora guarda el UID del guardia en turno (además de su nombre). */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `access_events` ADD COLUMN `guardUid` TEXT")
+            }
+        }
+
+        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
     }
 }

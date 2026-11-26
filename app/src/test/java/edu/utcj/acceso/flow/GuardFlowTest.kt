@@ -25,7 +25,11 @@ import edu.utcj.acceso.data.local.AccessEventEntity
 import edu.utcj.acceso.data.local.StudentDao
 import edu.utcj.acceso.data.local.StudentEntity
 import edu.utcj.acceso.data.qr.ExternalQrInput
+import edu.utcj.acceso.data.device.DeviceRole
+import edu.utcj.acceso.data.device.DeviceStore
 import edu.utcj.acceso.data.repository.AuthRepository
+import edu.utcj.acceso.data.security.GuardAuthManager
+import edu.utcj.acceso.data.security.KnownGuard
 import edu.utcj.acceso.data.repository.SettingsRepository
 import edu.utcj.acceso.data.security.KeyValueStore
 import edu.utcj.acceso.domain.model.AccessMethod
@@ -57,6 +61,10 @@ import javax.inject.Inject
 @Config(application = HiltTestApplication::class, sdk = [34], qualifiers = "w393dp-h852dp-port-xxhdpi")
 class GuardFlowTest {
 
+    private companion object {
+        const val PIN = "202611"
+    }
+
     @get:Rule(order = 0) val hilt = HiltAndroidRule(this)
     @get:Rule(order = 1) val compose = createEmptyComposeRule()
 
@@ -65,6 +73,8 @@ class GuardFlowTest {
     @Inject lateinit var events: AccessEventDao
     @Inject lateinit var students: StudentDao
     @Inject lateinit var qrInput: ExternalQrInput
+    @Inject lateinit var device: DeviceStore
+    @Inject lateinit var guardAuth: GuardAuthManager
 
     private var scenario: ActivityScenario<MainActivity>? = null
 
@@ -75,7 +85,6 @@ class GuardFlowTest {
         WorkManagerTestInitHelper.initializeTestWorkManager(context)
         // En el teléfono ML Kit se inicializa con su ContentProvider; Robolectric no lo ejecuta.
         runCatching { MlKit.initialize(context) }
-        store.putBoolean(SettingsRepository.KEY_ONBOARDING_DONE, true)
     }
 
     @After
@@ -95,9 +104,17 @@ class GuardFlowTest {
         compose.onNode(hasSetTextAction() and hasText(label)).performTextInput(value)
     }
 
-    private fun openGuard() {
-        compose.waitForText("Personal de seguridad")
-        compose.onNodeWithText("Personal de seguridad").performClick()
+    /** Teléfono de caseta con un guardia que ya inició sesión antes (PIN local). */
+    private fun registerGuard() {
+        device.lockRole(DeviceRole.GUARD)
+        guardAuth.setPin(KnownGuard("uid-norte", "Guardia Norte", "norte@utcj.edu.mx"), PIN.toCharArray())
+    }
+
+    /** Abre el turno con el PIN (sin internet). */
+    private fun openShift() {
+        compose.waitForText("Abrir turno")
+        type("PIN", PIN)
+        compose.onNode(hasText("Abrir turno") and hasClickAction()).performClick()
     }
 
 
@@ -164,30 +181,23 @@ class GuardFlowTest {
     }
 
     @Test
-    fun firstRun_setupPassword_opensEmptyPanel() {
+    fun firstRun_showsLogin() {
         launch()
-        openGuard()
-        compose.waitForText("Configura el acceso")
-        type("Nueva contraseña", "Seguro#2026")
-        type("Confirmar contraseña", "Seguro#2026")
-        compose.onNodeWithText("Guardar y entrar").performClick()
-        assertPanelWorks(expectEmpty = true)
+        compose.waitForText("Credencial Digital")
+        compose.onNodeWithText("Iniciar sesión con tu cuenta UTCJ").assertExists()
     }
 
     @Test
     fun login_withExistingPassword_opensEmptyPanel() {
-        auth.setupPassword("Seguro#2026".toCharArray(), "Guardia Norte")
+        registerGuard()
         launch()
-        openGuard()
-        compose.waitForText("Acceso de seguridad")
-        type("Contraseña", "Seguro#2026")
-        compose.onNode(hasText("Entrar al panel") and hasClickAction()).performClick()
+        openShift()
         assertPanelWorks(expectEmpty = true)
     }
 
     @Test
     fun login_withData_opensPanel_andKiosk() {
-        auth.setupPassword("Seguro#2026".toCharArray(), "Guardia Norte")
+        registerGuard()
         val now = System.currentTimeMillis()
         runBlocking {
             students.upsert(StudentEntity(matricula = "20231234", nombre = "Ana López", status = StudentStatus.PENDING))
@@ -202,10 +212,7 @@ class GuardFlowTest {
             }
         }
         launch()
-        openGuard()
-        compose.waitForText("Acceso de seguridad")
-        type("Contraseña", "Seguro#2026")
-        compose.onNode(hasText("Entrar al panel") and hasClickAction()).performClick()
+        openShift()
         assertPanelWorks(expectEmpty = false)
         compose.onNodeWithText("Modo kiosco").performClick()
         compose.waitForIdle()
@@ -214,12 +221,9 @@ class GuardFlowTest {
     @Test
     @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
     fun tablet_login_opensEmptyPanel_withDrawer() {
-        auth.setupPassword("Seguro#2026".toCharArray(), "Guardia Norte")
+        registerGuard()
         launch()
-        openGuard()
-        compose.waitForText("Acceso de seguridad")
-        type("Contraseña", "Seguro#2026")
-        compose.onNode(hasText("Entrar al panel") and hasClickAction()).performClick()
+        openShift()
         compose.waitForText("Todavía nadie ha cruzado")
         drawFrames()
         for (item in listOf("Escanear QR", "Alumnos", "Aprobaciones", "Bitácora", "Visitantes", "Incidencias", "Configuración", "Inicio")) {
@@ -231,12 +235,9 @@ class GuardFlowTest {
     }
 
     private fun login() {
-        auth.setupPassword("Seguro#2026".toCharArray(), "Guardia Norte")
+        registerGuard()
         launch()
-        openGuard()
-        compose.waitForText("Acceso de seguridad")
-        type("Contraseña", "Seguro#2026")
-        compose.onNode(hasText("Entrar al panel") and hasClickAction()).performClick()
+        openShift()
         compose.waitForText("Actividad reciente")
     }
 

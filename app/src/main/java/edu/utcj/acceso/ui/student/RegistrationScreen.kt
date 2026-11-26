@@ -216,7 +216,9 @@ private fun DataStep(
                 leadingIcon = Icons.Rounded.Badge,
                 keyboardType = if (BrandConfig.MATRICULA_NUMERIC) KeyboardType.Number else KeyboardType.Ascii,
                 isError = state.matriculaError != null,
-                supportingText = state.matriculaError ?: "Ejemplo: 20210001"
+                enabled = !state.matriculaLocked,
+                supportingText = state.matriculaError
+                    ?: if (state.matriculaLocked) "Viene de tu cuenta institucional" else "Ejemplo: 20210001"
             )
             Spacer(Modifier.height(Spacing.sm))
             AppTextField(

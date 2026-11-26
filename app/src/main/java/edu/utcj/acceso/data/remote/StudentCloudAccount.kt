@@ -1,17 +1,10 @@
 package edu.utcj.acceso.data.remote
 
-import android.app.Activity
-import android.content.Context
 import android.util.Log
-import com.google.firebase.FirebaseApp
-import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.FirebaseUser
-import com.google.firebase.auth.OAuthProvider
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
-import dagger.hilt.android.qualifiers.ApplicationContext
 import edu.utcj.acceso.BuildConfig
 import edu.utcj.acceso.brand.BrandConfig
 import edu.utcj.acceso.domain.model.StudentStatus
@@ -57,41 +50,26 @@ sealed interface StudentCloudState {
     data class Failed(val userMessage: String) : StudentCloudState
 }
 
-/** Resultado de tocar «Entrar con Microsoft». */
-sealed interface SignInOutcome {
-    data object Success : SignInOutcome
-    data object Cancelled : SignInOutcome
-    data class Failed(val userMessage: String) : SignInOutcome
-}
-
 /**
  * Cuenta institucional del alumno (Microsoft) y su estatus en Firestore, solo lectura.
  *
- * Usa una instancia de Firebase aparte («alumno»): así, en un teléfono que también es caseta,
- * entrar como alumno no reemplaza la sesión anónima de la caseta.
+ * Usa la sesión de Firebase del teléfono (perfil fijo de alumno); el inicio de sesión está en
+ * [edu.utcj.acceso.data.auth.AccountRepository].
  * Las reglas dejan leer `students/{matrícula}` solo si el correo de la cuenta es `al{matrícula}@…`
  * o si `cuentas_prueba/{correo}` lo liga a esa matrícula.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @Singleton
-class StudentCloudAccount @Inject constructor(
-    @ApplicationContext private val context: Context
-) {
+class StudentCloudAccount @Inject constructor() {
     companion object {
         private const val TAG = "StudentCloudAccount"
-        private const val FIREBASE_APP_NAME = "alumno"
-        private const val PROVIDER_ID = "microsoft.com"
         const val COLLECTION_TEST_ACCOUNTS = "cuentas_prueba"
     }
 
     val isEnabled: Boolean get() = BuildConfig.FIREBASE_ENABLED
 
-    private val app: FirebaseApp by lazy {
-        FirebaseApp.getApps(context).firstOrNull { it.name == FIREBASE_APP_NAME }
-            ?: FirebaseApp.initializeApp(context, FirebaseApp.getInstance().options, FIREBASE_APP_NAME)
-    }
-    private val auth: FirebaseAuth by lazy { FirebaseAuth.getInstance(app) }
-    private val db: FirebaseFirestore by lazy { FirebaseFirestore.getInstance(app) }
+    private val auth: FirebaseAuth by lazy { FirebaseAuth.getInstance() }
+    private val db: FirebaseFirestore by lazy { FirebaseFirestore.getInstance() }
 
     /**
      * Estado de la cuenta para el pase de [localMatricula] en este teléfono.
@@ -102,35 +80,6 @@ class StudentCloudAccount @Inject constructor(
         return currentUser().flatMapLatest { user ->
             if (user == null) flowOf(StudentCloudState.SignedOut) else linkedState(user, localMatricula, localPublicKey)
         }
-    }
-
-    suspend fun signIn(activity: Activity): SignInOutcome {
-        if (!isEnabled) return SignInOutcome.Failed("Firebase no está configurado en esta versión de la app.")
-        val provider = OAuthProvider.newBuilder(PROVIDER_ID)
-            .addCustomParameters(mapOf("tenant" to BrandConfig.MICROSOFT_TENANT, "prompt" to "select_account"))
-            .setScopes(listOf("openid", "email", "profile"))
-            .build()
-        return try {
-            val pending = auth.pendingAuthResult
-            if (pending != null) pending.await() else auth.startActivityForSignInWithProvider(activity, provider).await()
-            SignInOutcome.Success
-        } catch (e: FirebaseAuthException) {
-            if (e.errorCode == "ERROR_WEB_CONTEXT_CANCELED") {
-                SignInOutcome.Cancelled
-            } else {
-                Log.w(TAG, "Fallo al entrar con Microsoft (${e.errorCode})", e)
-                SignInOutcome.Failed(signInMessage(e))
-            }
-        } catch (e: FirebaseNetworkException) {
-            SignInOutcome.Failed("Sin conexión. Tu pase sigue funcionando; conecta tu cuenta cuando tengas señal.")
-        } catch (e: Exception) {
-            Log.w(TAG, "Fallo inesperado al entrar con Microsoft", e)
-            SignInOutcome.Failed("No pudimos abrir el inicio de sesión de Microsoft. Intenta de nuevo.")
-        }
-    }
-
-    fun signOut() {
-        if (isEnabled) auth.signOut()
     }
 
     private fun currentUser(): Flow<FirebaseUser?> = callbackFlow {
@@ -185,13 +134,6 @@ class StudentCloudAccount @Inject constructor(
             approvedAtMs = remote.approvedAtMs,
             keyMatches = remote.publicKey != null && remote.publicKey == localPublicKey
         )
-    }
-
-    private fun signInMessage(e: FirebaseAuthException): String = when (e.errorCode) {
-        "ERROR_OPERATION_NOT_ALLOWED" -> "El inicio con Microsoft aún no está activo. Avísale a la caseta o a soporte."
-        "ERROR_USER_DISABLED" -> "Esta cuenta está desactivada. Acude a Servicios Escolares."
-        "ERROR_INVALID_CREDENTIAL" -> "Microsoft no aceptó el inicio de sesión. Revisa que sea tu cuenta UTCJ e intenta de nuevo."
-        else -> "No pudimos entrar con Microsoft. Intenta de nuevo en un momento."
     }
 
     private fun readMessage(e: Throwable): String = when {

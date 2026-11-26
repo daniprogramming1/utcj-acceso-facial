@@ -25,7 +25,8 @@ import javax.inject.Singleton
 class AccessLogRepository @Inject constructor(
     private val dao: AccessEventDao,
     private val syncQueue: SyncQueue,
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
+    private val auth: AuthRepository
 ) {
     fun observeAll(): Flow<List<AccessEvent>> = dao.observeAll().map { it.map(::toDomain) }
 
@@ -59,7 +60,8 @@ class AccessLogRepository @Inject constructor(
             similarity = similarity,
             verifyDurationMs = durationMs,
             synced = false,
-            syncKey = syncKey
+            syncKey = syncKey,
+            guardUid = auth.currentGuardUid()
         )
         val id = dao.insert(entity)
         val payload = JSONObject()

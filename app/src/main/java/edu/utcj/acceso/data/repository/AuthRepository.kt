@@ -3,6 +3,7 @@ package edu.utcj.acceso.data.repository
 import edu.utcj.acceso.data.remote.CasetaLink
 import edu.utcj.acceso.data.security.AuthOutcome
 import edu.utcj.acceso.data.security.GuardAuthManager
+import edu.utcj.acceso.data.security.KnownGuard
 import edu.utcj.acceso.domain.model.GuardSession
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -10,6 +11,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/**
+ * Guardia en turno en esta caseta. Se abre con el PIN local del guardia (funciona sin internet);
+ * la primera vez, después de iniciar sesión con su cuenta, el guardia crea su PIN.
+ */
 @Singleton
 class AuthRepository @Inject constructor(
     private val guardAuth: GuardAuthManager,
@@ -18,39 +23,50 @@ class AuthRepository @Inject constructor(
     private val _session = MutableStateFlow<GuardSession?>(null)
     val session: StateFlow<GuardSession?> = _session.asStateFlow()
 
-    fun isPasswordSet(): Boolean = guardAuth.isPasswordSet()
-    fun isLockedOut(): Boolean = guardAuth.isLockedOut()
-    fun lockRemainingMs(): Long = guardAuth.lockRemainingMs()
+    fun knownGuards(): List<KnownGuard> = guardAuth.knownGuards()
 
-    fun setupPassword(password: CharArray, name: String = "Guardia UTCJ"): AuthOutcome {
-        val result = guardAuth.setPassword(password, name)
-        if (result is AuthOutcome.Success) {
-            _session.value = GuardSession(GuardAuthManager.DEFAULT_GUARD_ID, result.displayName)
-            // Al crear la contraseña este teléfono se vuelve caseta: se conecta a la red de casetas.
-            casetaLink.refreshInBackground()
-        }
+    fun hasPin(uid: String): Boolean = guardAuth.hasPin(uid)
+
+    fun isLockedOut(uid: String): Boolean = guardAuth.isLockedOut(uid)
+
+    fun lockRemainingMs(uid: String): Long = guardAuth.lockRemainingMs(uid)
+
+    /** Primer turno de un guardia en este teléfono: crea su PIN y abre la sesión. */
+    fun createPinAndStart(guard: KnownGuard, pin: CharArray): AuthOutcome {
+        val result = guardAuth.setPin(guard, pin)
+        if (result is AuthOutcome.Success) start(guard)
         return result
     }
 
-    fun login(password: CharArray): AuthOutcome {
-        val result = guardAuth.verifyPassword(password)
-        if (result is AuthOutcome.Success) {
-            _session.value = GuardSession(GuardAuthManager.DEFAULT_GUARD_ID, result.displayName)
-            // Cada turno nuevo revisa el alta (p. ej. si el administrador la acaba de dar).
-            casetaLink.refreshInBackground()
-        }
+    /** Abre el turno de un guardia conocido con su PIN (sin internet). */
+    fun unlock(uid: String, pin: CharArray): AuthOutcome {
+        val result = guardAuth.verifyPin(uid, pin)
+        if (result is AuthOutcome.Success) guardAuth.guard(uid)?.let(::start)
         return result
     }
 
-    fun changePassword(current: CharArray, newPassword: CharArray): AuthOutcome =
-        guardAuth.changePassword(current, newPassword)
+    private fun start(guard: KnownGuard) {
+        _session.value = GuardSession(guard.uid, guard.name)
+        // Cada turno revisa el alta de la caseta (p. ej. si el administrador la acaba de activar).
+        casetaLink.refreshInBackground()
+    }
 
-    fun requireReauth(password: CharArray): AuthOutcome = guardAuth.verifyPassword(password)
+    fun changePin(current: CharArray, newPin: CharArray): AuthOutcome {
+        val uid = _session.value?.guardId ?: return AuthOutcome.Error("No hay un guardia en turno")
+        return guardAuth.changePin(uid, current, newPin)
+    }
+
+    /** Confirmación con el PIN del guardia en turno (salir del kiosco, restablecer). */
+    fun requireReauth(pin: CharArray): AuthOutcome {
+        val uid = _session.value?.guardId ?: return AuthOutcome.Error("No hay un guardia en turno")
+        return guardAuth.verifyPin(uid, pin)
+    }
 
     fun logout() {
         _session.value = null
     }
 
-    fun currentGuardName(): String =
-        _session.value?.displayName ?: guardAuth.getDisplayName()
+    fun currentGuardName(): String = _session.value?.displayName ?: "Guardia UTCJ"
+
+    fun currentGuardUid(): String? = _session.value?.guardId
 }

@@ -67,7 +67,19 @@ fun CasetaNetworkCard(
                     "casetas hay que conectar Firebase (pasos en el README)."
             )
             CasetaLinkState.Connecting, CasetaLinkState.NotCaseta -> ConnectingSkeleton()
-            is CasetaLinkState.Pending -> PendingContent(state.deviceUid, onRefresh, onIdCopied)
+            CasetaLinkState.NeedsAccount -> AlertBanner(
+                title = "Turno sin cuenta conectada",
+                tone = Tone.Warning,
+                icon = Icons.Rounded.CloudOff,
+                message = "Validas sin problema, pero para compartir con las demás casetas un guardia debe entrar con su cuenta (con internet)."
+            )
+            CasetaLinkState.GuardInactive -> AlertBanner(
+                title = "Tu cuenta no está activa como guardia",
+                tone = Tone.Danger,
+                icon = Icons.Rounded.ErrorOutline,
+                message = "Pide al administrador que active tu alta en guardias. Mientras tanto esta caseta no comparte nada."
+            )
+            is CasetaLinkState.Pending -> PendingContent(state.casetaId, state.casetaName, onRefresh, onIdCopied)
             is CasetaLinkState.Linked -> AlertBanner(
                 title = "Conectada como «${state.casetaName}»",
                 tone = Tone.Success,
@@ -101,14 +113,14 @@ private fun ConnectingSkeleton() {
 }
 
 @Composable
-private fun PendingContent(deviceUid: String, onRefresh: () -> Unit, onIdCopied: () -> Unit) {
+private fun PendingContent(casetaId: String, casetaName: String, onRefresh: () -> Unit, onIdCopied: () -> Unit) {
     val clipboard = LocalClipboardManager.current
     AlertBanner(
-        title = "Falta dar de alta esta caseta",
+        title = "Falta activar «$casetaName»",
         tone = Tone.Warning,
         icon = Icons.Rounded.HourglassTop,
-        message = "Mientras tanto valida sin problema, pero no comparte aprobaciones. " +
-            "Pásale este ID al administrador de Firebase."
+        message = "Ya está registrada en Firebase, desactivada. Mientras tanto valida sin problema, pero no comparte aprobaciones. " +
+            "Pide al administrador que la active (casetas → este ID → activa: true)."
     )
     Spacer(Modifier.height(Spacing.md))
     Text("ID de esta caseta", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -120,7 +132,7 @@ private fun PendingContent(deviceUid: String, onRefresh: () -> Unit, onIdCopied:
     ) {
         SelectionContainer {
             Text(
-                deviceUid,
+                casetaId,
                 style = MaterialTheme.typography.bodyLarge,
                 fontFamily = FontFamily.Monospace,
                 modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm)
@@ -133,7 +145,7 @@ private fun PendingContent(deviceUid: String, onRefresh: () -> Unit, onIdCopied:
         verticalArrangement = Arrangement.spacedBy(Spacing.sm)
     ) {
         TonalButton("Copiar ID", onClick = {
-            clipboard.setText(AnnotatedString(deviceUid))
+            clipboard.setText(AnnotatedString(casetaId))
             onIdCopied()
         }, icon = Icons.Rounded.ContentCopy)
         SecondaryButton("Ya la dieron de alta", onRefresh, icon = Icons.Rounded.Refresh)

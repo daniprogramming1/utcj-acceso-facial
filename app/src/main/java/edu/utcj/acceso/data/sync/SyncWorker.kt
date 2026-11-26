@@ -22,6 +22,7 @@ import edu.utcj.acceso.data.local.SyncQueueEntity
 import edu.utcj.acceso.data.local.VisitorDao
 import edu.utcj.acceso.data.remote.CasetaLink
 import edu.utcj.acceso.data.remote.CasetaLinkState
+import edu.utcj.acceso.data.remote.CasetaStamp
 import edu.utcj.acceso.data.remote.FirestoreDataSource
 import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
@@ -48,9 +49,9 @@ class SyncWorker @AssistedInject constructor(
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
-        val deviceUid: String? = if (firestore.isEnabled) {
+        val stamp: CasetaStamp? = if (firestore.isEnabled) {
             when (val state = link.refresh()) {
-                is CasetaLinkState.Linked -> state.deviceUid
+                is CasetaLinkState.Linked -> CasetaStamp(state.casetaId, state.uploaderUid)
                 is CasetaLinkState.Failed -> return Result.retry()
                 // Pendiente de alta o teléfono de alumno: no hay nada que subir todavía.
                 else -> return Result.success()
@@ -62,7 +63,7 @@ class SyncWorker @AssistedInject constructor(
         var failures = 0
         for (item in syncQueue.pending()) {
             val done = try {
-                process(item, deviceUid)
+                process(item, stamp)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -80,22 +81,22 @@ class SyncWorker @AssistedInject constructor(
     }
 
     /** `true` = el elemento ya no necesita quedarse en la cola. */
-    private suspend fun process(item: SyncQueueEntity, deviceUid: String?): Boolean {
-        if (item.entityType != TYPE_ACCESS && deviceUid == null) return true // sin Firebase no hay a dónde subirlo
-        return processItem(item, deviceUid)
+    private suspend fun process(item: SyncQueueEntity, stamp: CasetaStamp?): Boolean {
+        if (item.entityType != TYPE_ACCESS && stamp == null) return true // sin Firebase no hay a dónde subirlo
+        return processItem(item, stamp)
     }
 
-    private suspend fun processItem(item: SyncQueueEntity, deviceUid: String?): Boolean = when (item.entityType) {
+    private suspend fun processItem(item: SyncQueueEntity, stamp: CasetaStamp?): Boolean = when (item.entityType) {
         TYPE_ACCESS -> {
             val event = accessEventDao.findBySyncKey(item.syncKey)
             when {
                 event == null || event.synced -> true // ya subido o borrado: nunca se sube dos veces
-                firestore.uploadAccessEvent(event, deviceUid) -> { accessEventDao.markSynced(event.id); true }
+                firestore.uploadAccessEvent(event, stamp) -> { accessEventDao.markSynced(event.id); true }
                 else -> false
             }
         }
         TYPE_STUDENT -> {
-            val uid = requireNotNull(deviceUid)
+            val uid = requireNotNull(stamp)
             val payload = JSONObject(item.payloadJson)
             val matricula = payload.getString(CasetaOutbox.KEY_MATRICULA)
             if (payload.optBoolean(CasetaOutbox.KEY_DELETED)) {
@@ -106,12 +107,12 @@ class SyncWorker @AssistedInject constructor(
             }
         }
         TYPE_VISITOR -> {
-            val uid = requireNotNull(deviceUid)
+            val uid = requireNotNull(stamp)
             visitorDao.getById(JSONObject(item.payloadJson).getLong(CasetaOutbox.KEY_ID))
                 ?.let { firestore.uploadVisitor(it, uid) } ?: true
         }
         TYPE_INCIDENT -> {
-            val uid = requireNotNull(deviceUid)
+            val uid = requireNotNull(stamp)
             incidentDao.getById(JSONObject(item.payloadJson).getLong(CasetaOutbox.KEY_ID))
                 ?.let { firestore.uploadIncident(it, uid) } ?: true
         }

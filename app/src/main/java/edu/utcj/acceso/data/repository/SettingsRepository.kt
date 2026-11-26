@@ -50,7 +50,9 @@ class SettingsRepository @Inject constructor(
             "face_match_threshold", "use_legacy_face_embedding", "liveness_enabled",
             "qr_hmac_secret", "min_face_samples", "max_face_samples",
             // v1.2: el alumno elegía la vigencia de su QR; ahora es fija.
-            "student_qr_validity_sec"
+            "student_qr_validity_sec",
+            // v3: el onboarding se reemplazó por el inicio de sesión con cuenta.
+            KEY_ONBOARDING_DONE
         )
 
         /** «30 s», «1 min», «2 min»… */
@@ -86,8 +88,6 @@ class SettingsRepository @Inject constructor(
 
     // ---- Experiencia de usuario ----
 
-    fun isOnboardingDone(): Boolean = securePrefs.getBoolean(KEY_ONBOARDING_DONE, false)
-    fun setOnboardingDone() = securePrefs.putBoolean(KEY_ONBOARDING_DONE, true)
 
     private val _themeMode = MutableStateFlow(readThemeMode())
     /** Tema elegido por el usuario: SYSTEM / LIGHT / DARK. */

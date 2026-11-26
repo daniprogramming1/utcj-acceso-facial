@@ -8,6 +8,7 @@ import dagger.hilt.android.HiltAndroidApp
 import edu.utcj.acceso.data.remote.CasetaLink
 import edu.utcj.acceso.data.repository.SettingsRepository
 import edu.utcj.acceso.data.repository.StudentStatusRepository
+import edu.utcj.acceso.data.security.GuardAuthManager
 import edu.utcj.acceso.data.security.KeyValueStore
 import edu.utcj.acceso.data.sync.StudentRemoteSync
 import edu.utcj.acceso.data.sync.SyncWorker
@@ -24,6 +25,7 @@ class AccesoApp : Application(), Configuration.Provider {
     @Inject lateinit var statusRepository: StudentStatusRepository
     @Inject lateinit var securePrefs: KeyValueStore
     @Inject lateinit var settings: SettingsRepository
+    @Inject lateinit var guardAuth: GuardAuthManager
     @Inject lateinit var casetaLink: CasetaLink
     @Inject lateinit var studentRemoteSync: StudentRemoteSync
 
@@ -38,6 +40,8 @@ class AccesoApp : Application(), Configuration.Provider {
         super.onCreate()
         // 1.2.0: el acceso facial se retiró; se borran sus ajustes (umbral, motor, secreto HMAC).
         settings.purgeObsoleteKeys()
+        // v3: la contraseña única del guardia se reemplazó por un PIN por guardia.
+        guardAuth.purgeLegacy()
         // Primera ejecución: cargar estatus institucional de muestra (assets/students_status.csv)
         appScope.launch {
             if (!securePrefs.getBoolean(KEY_CSV_SEEDED, false)) {

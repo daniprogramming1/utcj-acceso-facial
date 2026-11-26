@@ -37,13 +37,15 @@ object StudentRemoteMapper {
     const val F_MATRICULA = "matricula"
     const val F_DELETED = "deleted"
     const val F_UPDATED_AT = "updatedAtMs"
-    const val F_DEVICE_UID = "deviceUid"
+    const val F_CASETA_ID = "casetaId"
+    const val F_UPLOADED_BY = "uploadedBy"
 
-    fun toMap(e: StudentEntity, deviceUid: String): Map<String, Any?> = mapOf(
+    fun toMap(e: StudentEntity, stamp: CasetaStamp): Map<String, Any?> = mapOf(
         F_MATRICULA to e.matricula,
         F_DELETED to false,
         F_UPDATED_AT to e.updatedAtMs,
-        F_DEVICE_UID to deviceUid,
+        F_CASETA_ID to stamp.casetaId,
+        F_UPLOADED_BY to stamp.uploaderUid,
         "nombre" to e.nombre,
         "carrera" to e.carrera,
         "status" to e.status.name,
@@ -56,11 +58,12 @@ object StudentRemoteMapper {
         "publicKey" to e.publicKey
     )
 
-    fun tombstone(matricula: String, deletedAtMs: Long, deviceUid: String): Map<String, Any?> = mapOf(
+    fun tombstone(matricula: String, deletedAtMs: Long, stamp: CasetaStamp): Map<String, Any?> = mapOf(
         F_MATRICULA to matricula,
         F_DELETED to true,
         F_UPDATED_AT to deletedAtMs,
-        F_DEVICE_UID to deviceUid
+        F_CASETA_ID to stamp.casetaId,
+        F_UPLOADED_BY to stamp.uploaderUid
     )
 
     /** `null` si el documento está incompleto o trae un estatus desconocido: no se aplica. */

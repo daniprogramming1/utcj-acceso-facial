@@ -62,7 +62,9 @@ data class AccessEventEntity(
     val similarity: Float? = null,
     val verifyDurationMs: Long? = null,
     val synced: Boolean = false,
-    val syncKey: String = ""
+    val syncKey: String = "",
+    /** UID de la cuenta del guardia en turno (null en eventos anteriores a la v4). */
+    val guardUid: String? = null
 )
 
 @Entity(tableName = "visitors")

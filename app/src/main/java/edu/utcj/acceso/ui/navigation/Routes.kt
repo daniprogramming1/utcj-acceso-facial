@@ -4,19 +4,21 @@ import java.net.URLEncoder
 
 object Routes {
     const val SPLASH = "splash"
-    const val ONBOARDING = "onboarding"
-    const val ROLE_SELECT = "role_select"
+
+    // Acceso (v3): login con cuenta, perfil fijo del teléfono y aviso de privacidad
+    const val LOGIN = "login"
+    const val PROFILE_SELECT = "profile_select"
+    const val PRIVACY = "privacy"
 
     // Alumno
     const val STUDENT_REGISTER = "student_register"
     const val STUDENT_HOME = "student_home"
-    const val STUDENT_ACCESS = "student_access"
     const val DELETE_DATA = "delete_data?matricula={matricula}"
 
     // Personal de seguridad
-    const val GUARD_LOGIN = "guard_login"
-    const val FIRST_PASSWORD = "first_password"
-    const val CHANGE_PASSWORD = "change_password"
+    const val GUARD_UNLOCK = "guard_unlock"
+    const val GUARD_PIN_SETUP = "guard_pin_setup"
+    const val CHANGE_PIN = "change_pin"
     const val ADMIN = "admin"
     const val KIOSK = "kiosk"
     const val REAUTH = "reauth/{target}"

@@ -1,11 +1,14 @@
 rules_version = '2';
 
-// Reglas de Acceso UTCJ. Publicar con: firebase deploy --only firestore:rules
+// Reglas de Acceso UTCJ (v3). Publicar con: firebase deploy --only firestore:rules
 //
-// Modelo: cada caseta inicia sesión de forma anónima y solo puede leer/escribir si un
-// administrador creó a mano `casetas/{uid}` con { nombre: "Caseta Norte", activa: true }.
-// Los teléfonos de alumno nunca tocan Firestore. Nada se borra desde la app: las bajas de
-// alumnos son «lápidas» sin datos personales.
+// Modelo:
+// - Guardias: inician sesión con su cuenta (Microsoft o correo y contraseña). Solo operan si un
+//   administrador creó a mano guardias/{correo} con { nombre, activa: true }.
+// - Casetas: cada teléfono de guardia tiene su propio ID. La app crea casetas/{casetaId} desactivada;
+//   el administrador la activa. Toda escritura de caseta exige guardia activo + caseta activa.
+// - Alumnos: solo LEEN su propio documento de students (al{matrícula}@utcj.edu.mx o cuentas_prueba).
+// - Nada se borra desde la app: las bajas de alumnos son «lápidas» sin datos personales.
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -13,39 +16,45 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function isCaseta() {
-      let path = /databases/$(database)/documents/casetas/$(request.auth.uid);
-      return signedIn() && exists(path) && get(path).data.activa == true;
-    }
-
-    // Toda escritura dice qué caseta la hizo y lleva la hora del servidor.
-    function stamped() {
-      return request.resource.data.deviceUid == request.auth.uid
-        && request.resource.data.serverUpdatedAt == request.time;
-    }
-
-    // Alumno que entró con su cuenta Microsoft institucional (o una de prueba ligada a mano).
-    function microsoftEmail() {
+    function email() {
       return request.auth.token.email.lower();
     }
 
-    function isMicrosoftUser() {
-      return signedIn()
-        && request.auth.token.firebase.sign_in_provider == 'microsoft.com'
-        && request.auth.token.email is string;
+    function hasEmail() {
+      return signedIn() && request.auth.token.email is string;
+    }
+
+    // Guardia dado de alta y activo.
+    function isGuard() {
+      let path = /databases/$(database)/documents/guardias/$(email());
+      return hasEmail() && exists(path) && get(path).data.activa == true;
+    }
+
+    function casetaActiva(casetaId) {
+      let path = /databases/$(database)/documents/casetas/$(casetaId);
+      return casetaId is string && exists(path) && get(path).data.activa == true;
+    }
+
+    // Toda escritura de caseta: guardia activo, caseta activa, quién sube y hora del servidor.
+    function stamped() {
+      let d = request.resource.data;
+      return isGuard()
+        && d.uploadedBy == request.auth.uid
+        && d.serverUpdatedAt == request.time
+        && casetaActiva(d.casetaId);
     }
 
     // al{matrícula}@utcj.edu.mx (igual que BrandConfig / InstitutionalEmail), o cuentas_prueba/{correo}.
     function ownsMatricula(matricula) {
-      let testPath = /databases/$(database)/documents/cuentas_prueba/$(microsoftEmail());
-      return isMicrosoftUser()
-        && (microsoftEmail() == 'al' + matricula.lower() + '@utcj.edu.mx'
+      let testPath = /databases/$(database)/documents/cuentas_prueba/$(email());
+      return hasEmail()
+        && (email() == 'al' + matricula.lower() + '@utcj.edu.mx'
             || (exists(testPath) && get(testPath).data.matricula == matricula));
     }
 
     function validStudent(matricula) {
       let d = request.resource.data;
-      let tombstoneKeys = ['matricula', 'deleted', 'updatedAtMs', 'deviceUid', 'serverUpdatedAt'];
+      let tombstoneKeys = ['matricula', 'deleted', 'updatedAtMs', 'casetaId', 'uploadedBy', 'serverUpdatedAt'];
       return d.matricula == matricula
         && d.updatedAtMs is int
         && (
@@ -57,48 +66,69 @@ service cloud.firestore {
         );
     }
 
-    // Alta de casetas: solo desde Firebase Console. Cada caseta puede leer únicamente su propia alta.
-    match /casetas/{uid} {
-      allow get: if signedIn() && request.auth.uid == uid;
+    // Guardias: solo desde la consola. Cada cuenta puede leer su propia alta.
+    match /guardias/{correo} {
+      allow get: if hasEmail() && email() == correo;
       allow list, write: if false;
     }
 
     // Cuentas de prueba o excepciones: { matricula }. Solo desde la consola; cada cuenta lee la suya.
-    match /cuentas_prueba/{email} {
-      allow get: if isMicrosoftUser() && microsoftEmail() == email;
+    match /cuentas_prueba/{correo} {
+      allow get: if hasEmail() && email() == correo;
       allow list, write: if false;
+    }
+
+    // Avisos institucionales: se escriben desde la consola; cualquiera con sesión los lee.
+    match /avisos/{id} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+
+    // Casetas: un guardia activo puede crear la suya DESACTIVADA o desactivarla (restablecer);
+    // activarla es solo del administrador.
+    match /casetas/{casetaId} {
+      allow get: if isGuard();
+      allow create: if isGuard()
+        && request.resource.data.activa == false
+        && request.resource.data.keys().hasOnly(['nombre', 'activa', 'creadaPor', 'creadaEn'])
+        && request.resource.data.nombre is string
+        && request.resource.data.nombre.size() <= 60;
+      allow update: if isGuard()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['activa'])
+        && request.resource.data.activa == false;
+      allow list, delete: if false;
     }
 
     // Alumnos compartidos entre casetas. Gana el cambio más reciente (updatedAtMs).
     // El alumno solo puede LEER su propio documento; nunca escribe.
     match /students/{matricula} {
-      allow read: if isCaseta() || ownsMatricula(matricula);
-      allow create: if isCaseta() && stamped() && validStudent(matricula);
-      allow update: if isCaseta() && stamped() && validStudent(matricula)
+      allow read: if isGuard() || ownsMatricula(matricula);
+      allow create: if stamped() && validStudent(matricula);
+      allow update: if stamped() && validStudent(matricula)
         && request.resource.data.updatedAtMs > resource.data.updatedAtMs;
       allow delete: if false;
     }
 
-    // Bitácora: solo de alta. Un reintento de la misma caseta puede reescribir su propio evento.
+    // Bitácora: solo de alta. Un reintento puede reescribir el evento desde la misma caseta.
     match /access_events/{syncKey} {
-      allow read: if isCaseta();
-      allow create: if isCaseta() && stamped() && request.resource.data.syncKey == syncKey;
-      allow update: if isCaseta() && stamped() && resource.data.deviceUid == request.auth.uid;
+      allow read: if isGuard();
+      allow create: if stamped() && request.resource.data.syncKey == syncKey;
+      allow update: if stamped() && resource.data.casetaId == request.resource.data.casetaId;
       allow delete: if false;
     }
 
-    // Visitantes e incidentes: el ID es {uid}_{idLocal}; cada caseta solo escribe los suyos.
+    // Visitantes e incidentes: el ID es {casetaId}_{idLocal}; cada caseta solo escribe los suyos.
     match /visitors/{docId} {
-      allow read: if isCaseta();
-      allow create, update: if isCaseta() && stamped()
-        && docId == request.auth.uid + '_' + string(request.resource.data.localId);
+      allow read: if isGuard();
+      allow create, update: if stamped()
+        && docId == request.resource.data.casetaId + '_' + string(request.resource.data.localId);
       allow delete: if false;
     }
 
     match /incidents/{docId} {
-      allow read: if isCaseta();
-      allow create, update: if isCaseta() && stamped()
-        && docId == request.auth.uid + '_' + string(request.resource.data.localId);
+      allow read: if isGuard();
+      allow create, update: if stamped()
+        && docId == request.resource.data.casetaId + '_' + string(request.resource.data.localId);
       allow delete: if false;
     }
   }

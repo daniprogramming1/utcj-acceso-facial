@@ -34,12 +34,17 @@ import edu.utcj.acceso.ui.admin.StudentsContent
 import edu.utcj.acceso.ui.admin.StudentsUi
 import edu.utcj.acceso.ui.admin.filterStudents
 import edu.utcj.acceso.ui.components.CameraPlaceholder
-import edu.utcj.acceso.ui.guard.GuardLoginContent
-import edu.utcj.acceso.ui.guard.LoginUi
+import edu.utcj.acceso.ui.guard.GuardUnlockContent
+import edu.utcj.acceso.ui.auth.LoginContent
+import edu.utcj.acceso.ui.auth.ProfileOption
+import edu.utcj.acceso.ui.auth.ProfileSelectContent
+import edu.utcj.acceso.ui.auth.ProfileSelectUi
+import edu.utcj.acceso.data.auth.Account
+import edu.utcj.acceso.data.security.AuthOutcome
+import edu.utcj.acceso.data.security.KnownGuard
+import edu.utcj.acceso.ui.auth.LoginUi
 import edu.utcj.acceso.ui.kiosk.KioskContent
 import edu.utcj.acceso.ui.kiosk.KioskViewModel
-import edu.utcj.acceso.ui.onboarding.OnboardingContent
-import edu.utcj.acceso.ui.role.RoleSelectScreen
 import edu.utcj.acceso.ui.splash.SplashContent
 import edu.utcj.acceso.ui.student.QrRenderer
 import edu.utcj.acceso.ui.student.QrUi
@@ -104,18 +109,36 @@ class ScreenshotTests {
     fun s00c_splashTablet() = shot("00c-splash-tableta") { SplashContent() }
 
     @Test
-    fun s01_onboarding() = shot("01-onboarding") {
-        OnboardingContent(pagerState = rememberPagerState { 3 }, onFinish = {})
+    fun s01_login() = shot("01-inicio-de-sesion") { LoginBody(LoginUi()) }
+
+    @Test
+    fun s01b_loginDark() = shot("01b-inicio-de-sesion-oscuro", dark = true) { LoginBody(LoginUi()) }
+
+    @Test
+    fun s01c_loginExternalGuard() = shot("01c-inicio-de-sesion-personal-externo") {
+        LoginBody(LoginUi(showGuardForm = true, email = "vigilancia@seguridad-norte.mx", error = "Correo o contraseña incorrectos."))
+    }
+
+    @Composable
+    private fun LoginBody(ui: LoginUi) = LoginContent(
+        ui = ui, onMicrosoft = {}, onToggleGuard = {}, onEmail = {}, onPassword = {},
+        onEmailSignIn = {}, onForgot = {}, onPrivacy = {}
+    )
+
+    private val profileUi = ProfileSelectUi(
+        account = Account("uid-ana", "al20231045@utcj.edu.mx", "Ana Sofía López"),
+        student = ProfileOption.Allowed,
+        guard = ProfileOption.Locked("Tu cuenta no está dada de alta como guardia.")
+    )
+
+    @Test
+    fun s02_profileSelect() = shot("02-elegir-perfil") {
+        ProfileSelectContent(profileUi, onChoose = {}, onConfirm = {}, onDismiss = {}, onSignOut = {})
     }
 
     @Test
-    fun s02_roleSelection() = shot("02-seleccion-de-rol") {
-        RoleSelectScreen(onStudent = {}, onStudentAccess = {}, onGuard = {})
-    }
-
-    @Test
-    fun s02b_roleSelectionDark() = shot("02b-seleccion-de-rol-oscuro", dark = true) {
-        RoleSelectScreen(onStudent = {}, onStudentAccess = {}, onGuard = {})
+    fun s02b_profileSelectDark() = shot("02b-elegir-perfil-oscuro", dark = true) {
+        ProfileSelectContent(profileUi, onChoose = {}, onConfirm = {}, onDismiss = {}, onSignOut = {})
     }
 
     @Test
@@ -246,26 +269,19 @@ class ScreenshotTests {
         )
     }
 
+    private val shiftGuards = listOf(
+        KnownGuard("uid-carlos", "Carlos Méndez", "carlos.mendez@utcj.edu.mx"),
+        KnownGuard("uid-lucia", "Lucía Ortiz", "vigilancia@seguridad-norte.mx")
+    )
+
     @Test
-    fun s08_guardLogin() = shot("08-guardia-inicio-de-sesion") {
-        GuardLoginContent(
-            ui = LoginUi(password = "caseta2026"),
-            title = "Acceso de seguridad",
-            subtitle = "Ingresa la contraseña del personal de guardia",
-            buttonText = "Entrar al panel",
-            onPasswordChange = {}, onSubmit = {}, onBack = {}
-        )
+    fun s08_guardUnlock() = shot("08-guardia-abrir-turno") {
+        GuardUnlockContent("Caseta Norte", shiftGuards, "uid-carlos", onUnlock = { _, _ -> AuthOutcome.Success("") }, onOtherAccount = {})
     }
 
     @Test
-    fun s08b_guardLockout() = shot("08b-guardia-bloqueo") {
-        GuardLoginContent(
-            ui = LoginUi(lockRemainingMs = 192_000),
-            title = "Acceso de seguridad",
-            subtitle = "Ingresa la contraseña del personal de guardia",
-            buttonText = "Entrar al panel",
-            onPasswordChange = {}, onSubmit = {}, onBack = {}
-        )
+    fun s08b_guardUnlockDark() = shot("08b-guardia-abrir-turno-oscuro", dark = true) {
+        GuardUnlockContent("Caseta Norte", shiftGuards, "uid-lucia", onUnlock = { _, _ -> AuthOutcome.Success("") }, onOtherAccount = {})
     }
 
     @Test
