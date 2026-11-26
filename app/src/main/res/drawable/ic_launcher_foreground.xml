@@ -1,23 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Primer plano del ícono: logotipo de siglas oficial, sin recolorear. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Marca dentro de la zona segura (66 dp centrales) -->
+    <!-- Siglas UTCJ (192.9 × 91.18) a 56 dp de ancho, centradas en la zona segura de 66 dp. -->
     <group
-        android:scaleX="1.2"
-        android:scaleY="1.2"
-        android:translateX="24.6"
-        android:translateY="25.2">
-        <path
-            android:fillColor="#FFFFFFFF"
-            android:pathData="M5,41 L21,7 L28,7 L13,41 Z" />
-        <path
-            android:fillColor="#FFFDE7C7"
-            android:pathData="M28,7 L44,41 L36,41 L24.5,15 Z" />
-        <path
-            android:fillColor="#FF93C5FD"
-            android:pathData="M18,41 L24.5,28 L31,41 Z" />
+        android:scaleX="0.2903"
+        android:scaleY="0.2903"
+        android:translateX="26"
+        android:translateY="40.77">
+        <path android:fillColor="#FF009778" android:pathData="M29,0H50.09L22.22,50.53h9.34L50.09,17.58h21.7L50.09,57.4s-3.57,5.76 -10.43,5.76h-31s-12.9,-2.47 -7.14,-13.32Z" />
+        <path android:fillColor="#FF009778" android:pathData="M80.85,0L71.92,16.89L80.85,16.89L56.48,63.16L76.87,63.16L102.2,17.51L124.04,17.51L133.72,0Z" />
+        <path android:fillColor="#FF009778" android:fillType="evenOdd" android:pathData="M113.08,51.63L125.25,30.2h9.55l-2.92,5h18.94l5.4,-9.32c3,-5.47 -3.42,-6.65 -3.42,-6.65H119.44s-7.69,-0.75 -10.37,5.53L93.86,50.67S85.79,63 98.84,63h28.7s7.55,0.27 11.26,-5.22l7.49,-12.72H127.77l-4.08,6.54Z" />
+        <path android:fillColor="#FF009778" android:fillType="evenOdd" android:pathData="M192.9,18.67H171.62L142.68,67s-2.48,5.39 -11.85,5.39l-28,0.42L92.37,91.17h45.47s15,0.83 20.33,-10Z" />
     </group>
 </vector>

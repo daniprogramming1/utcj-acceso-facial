@@ -14,20 +14,20 @@ import edu.utcj.acceso.domain.model.ThemeMode
 
 private val brand = BrandConfig.palette
 
-/** Claro: arena + terracota, texto en tinta «Noche del desierto». */
+/** Claro: blanco y gris muy claro, verde UTCJ en acciones, texto en azul marino oficial. */
 val LightColors: ColorScheme = lightColorScheme(
     primary = brand.primary,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFFFE4D3),
-    onPrimaryContainer = Color(0xFF5A1A04),
+    primaryContainer = Color(0xFFD9EFEB),
+    onPrimaryContainer = Color(0xFF00382C),
     inversePrimary = brand.primaryLight,
     secondary = brand.secondary,
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFCCF2EC),
-    onSecondaryContainer = Color(0xFF00382F),
+    secondaryContainer = Color(0xFFDBE4EE),
+    onSecondaryContainer = Color(0xFF00285A),
     tertiary = brand.ink,
-    onTertiary = SandText,
-    tertiaryContainer = Color(0xFFE4E3EE),
+    onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFE3E8EE),
     onTertiaryContainer = brand.ink,
     background = Neutral10,
     onBackground = Neutral90,
@@ -48,27 +48,27 @@ val LightColors: ColorScheme = lightColorScheme(
     surfaceBright = Neutral0,
     surfaceDim = Neutral20,
     surfaceContainerLowest = Color.White,
-    surfaceContainerLow = Color(0xFFFFFBF6),
-    surfaceContainer = Color(0xFFF8F2EA),
+    surfaceContainerLow = Color(0xFFFAFBFC),
+    surfaceContainer = Color(0xFFF1F4F7),
     surfaceContainerHigh = Neutral20,
     surfaceContainerHighest = Neutral30
 )
 
-/** Oscuro: noche del desierto con texto arena. */
+/** Oscuro: marino profundo derivado del azul marino oficial, verde UTCJ aclarado. */
 val DarkColors: ColorScheme = darkColorScheme(
     primary = brand.primaryLight,
-    onPrimary = Color(0xFF4A1503),
-    primaryContainer = Color(0xFF7C2D12),
-    onPrimaryContainer = Color(0xFFFFE4D3),
+    onPrimary = Color(0xFF00261D),
+    primaryContainer = Color(0xFF00523F),
+    onPrimaryContainer = Color(0xFFC9F0E6),
     inversePrimary = brand.primary,
     secondary = brand.secondaryLight,
-    onSecondary = Color(0xFF00382F),
-    secondaryContainer = Color(0xFF00524A),
-    onSecondaryContainer = Color(0xFFB2F5EA),
-    tertiary = Color(0xFFC7C9E6),
+    onSecondary = Color(0xFF00243F),
+    secondaryContainer = Color(0xFF0A3358),
+    onSecondaryContainer = Color(0xFFDBE4EE),
+    tertiary = Color(0xFFB7C3D0),
     onTertiary = brand.ink,
-    tertiaryContainer = Color(0xFF2F3355),
-    onTertiaryContainer = Color(0xFFE4E3EE),
+    tertiaryContainer = Color(0xFF0E3556),
+    onTertiaryContainer = Color(0xFFE3E8EE),
     background = NeutralDark0,
     onBackground = SandText,
     surface = NeutralDark10,
@@ -78,7 +78,7 @@ val DarkColors: ColorScheme = darkColorScheme(
     surfaceTint = brand.primaryLight,
     inverseSurface = SandText,
     inverseOnSurface = NeutralDark10,
-    error = Color(0xFFF87171),
+    error = DangerRedBright,
     onError = Color(0xFF450A0A),
     errorContainer = Color(0xFF7F1D1D),
     onErrorContainer = Color(0xFFFECACA),
@@ -87,8 +87,8 @@ val DarkColors: ColorScheme = darkColorScheme(
     scrim = Color(0xFF000000),
     surfaceBright = NeutralDark30,
     surfaceDim = NeutralDark0,
-    surfaceContainerLowest = Color(0xFF0D0E16),
-    surfaceContainerLow = Color(0xFF161722),
+    surfaceContainerLowest = Color(0xFF010E19),
+    surfaceContainerLow = Color(0xFF02192B),
     surfaceContainer = NeutralDark10,
     surfaceContainerHigh = NeutralDark20,
     surfaceContainerHighest = NeutralDark30

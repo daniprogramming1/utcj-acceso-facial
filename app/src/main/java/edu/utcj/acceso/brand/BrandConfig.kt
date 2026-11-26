@@ -76,19 +76,24 @@ object BrandConfig {
     val logoRes: Int = R.drawable.ic_brand_logo
 
     /**
-     * Paleta «Atardecer de frontera» (ver DISEÑO.md §3). El tema claro/oscuro se deriva de aquí.
-     * Protagonista terracota; el teal institucional queda como acento.
+     * Paleta institucional UTCJ (DISEÑO.md §3). Origen de cada color oficial:
+     * - Verde `#009778`: logotipo de siglas (`branding/original/siglas.zip` → `Recurso 2.svg`, exacto).
+     * - Azul marino `#042642`, azul medio `#003F86`, azul cielo `#00ACEA`, gris `#C1C1C1`: plecas de la
+     *   plantilla oficial (`presentacion-9-enero.pptx` → `image2.jpg`), muestreados en zonas planas.
+     * Los demás son tonos derivados para cumplir contraste AA (verificado en `ContrastTest`).
      */
     val palette = BrandPalette(
-        primary = Color(0xFFC2410C),       // Terracota Juárez (5.2:1 sobre blanco)
-        primaryBright = Color(0xFFEA580C), // acento luminoso (gráficas, sol del pase)
-        primaryLight = Color(0xFFFDBA8C),  // variante para tema oscuro
-        secondary = Color(0xFF00796B),     // teal UTCJ (guiño institucional)
-        secondaryLight = Color(0xFF5EEAD4),
-        accentGreen = Color(0xFF22A06B),   // verde complementario del logotipo
-        navy = Color(0xFF141A2E),          // Noche del desierto: kiosco / splash
-        navyLight = Color(0xFF1F2742),
-        ink = Color(0xFF1B1F3B)            // tinta para texto principal
+        primary = Color(0xFF007960),       // verde UTCJ oscurecido: botones y enlaces (blanco encima 5.4:1)
+        primaryBright = Color(0xFF009778), // verde UTCJ oficial: logotipo, formas, íconos grandes
+        primaryLight = Color(0xFF73C6B5),  // verde para tema oscuro (9.2:1 sobre el fondo oscuro)
+        secondary = Color(0xFF003F86),     // azul medio oficial: información y enlaces secundarios
+        secondaryLight = Color(0xFF59C9F1),// azul cielo aclarado para tema oscuro
+        accentGreen = Color(0xFF009778),   // verde oficial (alias usado por gráficas e ilustraciones)
+        navy = Color(0xFF042642),          // azul marino oficial: barras superiores, kiosco, splash
+        navyLight = Color(0xFF0A3358),     // marino un paso más claro para superficies sobre marino
+        ink = Color(0xFF042642),           // texto principal (14.2:1 sobre el fondo)
+        sky = Color(0xFF00ACEA),           // azul cielo oficial: formas y plecas, nunca texto sobre blanco
+        silver = Color(0xFFC1C1C1)         // gris oficial de las plecas: solo decorativo
     )
 }
 
@@ -101,5 +106,7 @@ data class BrandPalette(
     val accentGreen: Color,
     val navy: Color,
     val navyLight: Color,
-    val ink: Color
+    val ink: Color,
+    val sky: Color,
+    val silver: Color
 )

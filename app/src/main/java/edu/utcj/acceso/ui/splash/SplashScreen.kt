@@ -42,7 +42,7 @@ import androidx.compose.ui.unit.dp
 import edu.utcj.acceso.R
 import edu.utcj.acceso.brand.BrandConfig
 import edu.utcj.acceso.ui.theme.AppTheme
-import edu.utcj.acceso.ui.theme.BrandPrimary
+import edu.utcj.acceso.ui.theme.BrandNavy
 import edu.utcj.acceso.ui.theme.Motion
 import edu.utcj.acceso.ui.theme.Spacing
 import edu.utcj.acceso.util.isCompactHeight
@@ -134,14 +134,14 @@ fun SplashContent(modifier: Modifier = Modifier) {
     }
 }
 
-/** Mismo dibujo que el ícono del splash nativo (`ic_launcher_foreground` sobre `brand_primary`). */
+/** Mismo dibujo que el ícono del splash nativo (`ic_launcher_foreground` sobre `brand_navy`). */
 @Composable
 private fun SplashLogo(size: Dp) {
     Box(
         Modifier
             .size(size)
             .clip(RoundedCornerShape(size * 0.28f))
-            .background(BrandPrimary),
+            .background(BrandNavy),
         contentAlignment = Alignment.Center
     ) {
         Image(

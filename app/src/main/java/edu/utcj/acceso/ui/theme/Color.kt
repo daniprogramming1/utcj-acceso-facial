@@ -6,8 +6,10 @@ import androidx.compose.ui.graphics.Color
 import edu.utcj.acceso.brand.BrandConfig
 
 /*
- * Tokens de color «Atardecer de frontera» (DISEÑO.md §3).
+ * Tokens de color institucionales UTCJ (DISEÑO.md §3).
  * Los colores de marca vienen de [BrandConfig.palette]; aquí se definen neutros y semánticos.
+ * Los estados (permitido, denegado, pendiente, información) están SEPARADOS de la marca: la marca es
+ * verde, así que «permitido» usa otro verde y siempre va con ícono + texto.
  */
 
 private val brand = BrandConfig.palette
@@ -17,39 +19,39 @@ val BrandPrimary = brand.primary
 val BrandSecondary = brand.secondary
 val BrandNavy = brand.navy
 
-// Neutros arena (cálidos, nunca grises puros). 90 = tinta «Noche del desierto».
-val Neutral0 = Color(0xFFFFFDF9)
-val Neutral10 = Color(0xFFFBF7F2)
-val Neutral20 = Color(0xFFF3EBE1)
-val Neutral30 = Color(0xFFE7DCCD)
-val Neutral40 = Color(0xFFD3C3AF)
-val Neutral50 = Color(0xFF9A8670) // ≥ 3:1 sobre fondo: bordes de campos
-val Neutral60 = Color(0xFF85725F)
-val Neutral70 = Color(0xFF6B5A48) // texto secundario (6.4:1 sobre fondo)
-val Neutral80 = Color(0xFF2E241B)
-val Neutral90 = brand.ink
+// Neutros fríos derivados del azul marino (blanco, gris muy claro de fondo, tinta marina).
+val Neutral0 = Color(0xFFFFFFFF)
+val Neutral10 = Color(0xFFF4F6F8) // fondo de la app
+val Neutral20 = Color(0xFFE9EDF1)
+val Neutral30 = Color(0xFFD9DFE6) // bordes de tarjetas
+val Neutral40 = Color(0xFFB9C3CE)
+val Neutral50 = Color(0xFF7A8797) // ≥ 3:1 sobre fondo: bordes de campos
+val Neutral60 = Color(0xFF5F6D7D)
+val Neutral70 = Color(0xFF4A5868) // texto secundario (6.7:1 sobre fondo)
+val Neutral80 = Color(0xFF1C3146)
+val Neutral90 = brand.ink // azul marino oficial
 
-// Noche del desierto (tema oscuro)
-val NeutralDark0 = Color(0xFF12131C)
-val NeutralDark10 = Color(0xFF1A1B26)
-val NeutralDark20 = Color(0xFF232532)
-val NeutralDark30 = Color(0xFF2F3141)
-val NeutralDark40 = Color(0xFF6E7086) // ≥ 3:1 sobre fondo oscuro: bordes de campos
-val SandText = Color(0xFFF3EBE1)
-val SandTextMuted = Color(0xFFCDBFAE)
+// Tema oscuro: marino profundo derivado del azul marino oficial.
+val NeutralDark0 = Color(0xFF021524)
+val NeutralDark10 = Color(0xFF031D32)
+val NeutralDark20 = Color(0xFF042642) // azul marino oficial
+val NeutralDark30 = Color(0xFF0E3556)
+val NeutralDark40 = Color(0xFF6F8296) // ≥ 3:1 sobre fondo oscuro: bordes de campos
+val SandText = Color(0xFFEEF2F6)      // texto principal en oscuro (nombre heredado)
+val SandTextMuted = Color(0xFFB7C3D0) // texto secundario en oscuro
 
-// Semánticos
+// Semánticos, distintos del verde UTCJ (#009778): verde amarillento, rojo, ámbar y azul medio oficial.
 val SuccessGreen = Color(0xFF15803D)
-val SuccessGreenBright = Color(0xFF22C55E)
-val DangerRed = Color(0xFFB91C1C)
-val DangerRedBright = Color(0xFFEF4444)
-val WarningAmber = Color(0xFFB45309)
-val WarningAmberBright = Color(0xFFF59E0B)
-val InfoBlue = Color(0xFF1D4ED8)
+val SuccessGreenBright = Color(0xFF4ADE80)
+val DangerRed = Color(0xFF991B1B)        // rojo oscuro: se separa del ámbar con deuteranopía
+val DangerRedBright = Color(0xFFF43F5E)  // tema oscuro
+val WarningAmber = Color(0xFFA16207)     // ámbar amarillento: se separa del rojo
+val WarningAmberBright = Color(0xFFFBBF24)
+val InfoBlue = brand.secondary
 
 /**
  * Colores extendidos (fuera de Material ColorScheme): estados semánticos, gráficas,
- * degradado del encabezado y sombra tintada (las sombras nunca son grises).
+ * encabezado y sombra tintada (las sombras nunca son grises).
  */
 @Immutable
 data class ExtendedColors(
@@ -79,6 +81,9 @@ data class ExtendedColors(
     val cardBorder: Color,
     /** Color de sombra (ambient/spot) tintado con la marca. */
     val shadow: Color,
+    /** Barra superior oscura institucional y su texto. */
+    val topBar: Color = brand.navy,
+    val onTopBar: Color = Color.White,
     val isDark: Boolean = false
 )
 
@@ -96,18 +101,18 @@ val LightExtendedColors = ExtendedColors(
     dangerContainer = Color(0xFFFEE2E2),
     onDangerContainer = Color(0xFF7F1D1D),
     info = InfoBlue,
-    infoContainer = Color(0xFFDBEAFE),
-    onInfoContainer = Color(0xFF1E3A8A),
+    infoContainer = Color(0xFFDBE4EE),
+    onInfoContainer = Color(0xFF00285A),
     neutralContainer = Neutral20,
     onNeutralContainer = Neutral70,
     chart1 = brand.primaryBright,
     chart2 = brand.secondary,
-    chart3 = DangerRedBright,
+    chart3 = DangerRed,
     chartGrid = Neutral30,
-    heroGradientStart = brand.ink,
-    heroGradientEnd = Color(0xFF7C2D12), // noche → brasa del atardecer
+    heroGradientStart = brand.navy,
+    heroGradientEnd = brand.secondary,
     cardBorder = Neutral30,
-    shadow = Color(0xFF7C2D12)
+    shadow = brand.navy
 )
 
 val DarkExtendedColors = ExtendedColors(
@@ -119,23 +124,24 @@ val DarkExtendedColors = ExtendedColors(
     onWarning = Color(0xFF451A03),
     warningContainer = Color(0xFF713F12),
     onWarningContainer = Color(0xFFFDE68A),
-    danger = Color(0xFFF87171),
+    danger = DangerRedBright,
     onDanger = Color(0xFF450A0A),
     dangerContainer = Color(0xFF7F1D1D),
     onDangerContainer = Color(0xFFFECACA),
-    info = Color(0xFF93C5FD),
-    infoContainer = Color(0xFF1E3A8A),
-    onInfoContainer = Color(0xFFDBEAFE),
+    info = brand.secondaryLight,
+    infoContainer = Color(0xFF0A3358),
+    onInfoContainer = Color(0xFFDBE4EE),
     neutralContainer = NeutralDark30,
     onNeutralContainer = SandTextMuted,
     chart1 = brand.primaryLight,
     chart2 = brand.secondaryLight,
-    chart3 = Color(0xFFF87171),
+    chart3 = DangerRedBright,
     chartGrid = NeutralDark30,
-    heroGradientStart = Color(0xFF0D0E16),
-    heroGradientEnd = Color(0xFF5A1F0B),
+    heroGradientStart = Color(0xFF010E19),
+    heroGradientEnd = brand.navy,
     cardBorder = NeutralDark30,
     shadow = Color.Black,
+    topBar = Color(0xFF010E19),
     isDark = true
 )
 

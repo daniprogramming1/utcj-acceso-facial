@@ -40,3 +40,8 @@ Thumbs.db
 
 # Modelos TFLite (descargar con scripts/download_mobilefacenet.sh)
 *.tflite
+
+# Capturas de referencia con datos personales reales (no subir)
+WhatsApp Image *.jpeg
+# Archivos extraídos de la plantilla (se regeneran desde branding/original)
+branding/extract/

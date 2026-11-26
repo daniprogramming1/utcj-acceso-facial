@@ -12,32 +12,30 @@ import edu.utcj.acceso.R
 
 /*
  * Tipografía (DISEÑO.md §3), empaquetada en `res/font` (SIL OFL 1.1, funciona sin conexión):
- * - Display: Bricolage Grotesque (variable: peso + tamaño óptico) para títulos y números grandes.
+ * - Títulos: Montserrat (sans geométrica, variable en peso). No hay manual de identidad UTCJ con
+ *   una fuente libre para apps; Montserrat es la alternativa acordada. Licencia en branding/fonts/.
  * - Lectura: Atkinson Hyperlegible (diseñada para máxima legibilidad, útil al sol en la caseta).
  */
 
 // Fuentes variables: API experimental en Compose 1.6, estable a partir de 1.7.
 @OptIn(ExperimentalTextApi::class)
-private fun bricolage(weight: FontWeight, opticalSize: Float) = Font(
-    R.font.bricolage_grotesque,
+private fun montserrat(weight: FontWeight) = Font(
+    R.font.montserrat,
     weight = weight,
-    variationSettings = FontVariation.Settings(
-        FontVariation.weight(weight.weight),
-        FontVariation.Setting("opsz", opticalSize)
-    )
+    variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight))
 )
 
-/** Títulos grandes (tamaño óptico de cartel). */
-val BricolageDisplay = FontFamily(
-    bricolage(FontWeight.SemiBold, 48f),
-    bricolage(FontWeight.Bold, 48f),
-    bricolage(FontWeight.ExtraBold, 48f)
+/** Títulos grandes y números destacados. */
+val MontserratDisplay = FontFamily(
+    montserrat(FontWeight.SemiBold),
+    montserrat(FontWeight.Bold),
+    montserrat(FontWeight.ExtraBold)
 )
 
-/** Títulos pequeños (tamaño óptico de texto, más abierto). */
-val BricolageTitle = FontFamily(
-    bricolage(FontWeight.SemiBold, 18f),
-    bricolage(FontWeight.Bold, 18f)
+/** Títulos pequeños (tarjetas, barra superior). */
+val MontserratTitle = FontFamily(
+    montserrat(FontWeight.SemiBold),
+    montserrat(FontWeight.Bold)
 )
 
 val AtkinsonHyperlegible = FontFamily(
@@ -54,13 +52,14 @@ private fun style(family: FontFamily, weight: FontWeight, size: Int, line: Int, 
 )
 
 val AccesoTypography = Typography(
-    displayLarge = style(BricolageDisplay, FontWeight.ExtraBold, 56, 60, -1.5),
-    displayMedium = style(BricolageDisplay, FontWeight.ExtraBold, 44, 48, -1.0),
-    displaySmall = style(BricolageDisplay, FontWeight.Bold, 36, 40, -0.6),
-    headlineLarge = style(BricolageDisplay, FontWeight.Bold, 30, 36, -0.5),
-    headlineMedium = style(BricolageDisplay, FontWeight.Bold, 26, 32, -0.4),
-    headlineSmall = style(BricolageDisplay, FontWeight.Bold, 22, 28, -0.2),
-    titleLarge = style(BricolageTitle, FontWeight.Bold, 20, 26, -0.1),
+    // Montserrat es ancha: tamaños de cartel algo menores y poco tracking negativo.
+    displayLarge = style(MontserratDisplay, FontWeight.ExtraBold, 50, 56, -0.8),
+    displayMedium = style(MontserratDisplay, FontWeight.ExtraBold, 40, 46, -0.5),
+    displaySmall = style(MontserratDisplay, FontWeight.Bold, 32, 38, -0.3),
+    headlineLarge = style(MontserratDisplay, FontWeight.Bold, 28, 34, -0.2),
+    headlineMedium = style(MontserratDisplay, FontWeight.Bold, 24, 30, -0.1),
+    headlineSmall = style(MontserratDisplay, FontWeight.Bold, 21, 28, 0.0),
+    titleLarge = style(MontserratTitle, FontWeight.Bold, 19, 26, 0.0),
     titleMedium = style(AtkinsonHyperlegible, FontWeight.Bold, 16, 22, 0.0),
     titleSmall = style(AtkinsonHyperlegible, FontWeight.Bold, 14, 20, 0.1),
     bodyLarge = style(AtkinsonHyperlegible, FontWeight.Normal, 16, 24, 0.15),
@@ -77,15 +76,15 @@ object AppType {
     val eyebrow = style(AtkinsonHyperlegible, FontWeight.Bold, 11, 14, 1.4)
 
     /** Valores del pase (matrícula, carrera): números tabulares para que no «bailen». */
-    val passValue = style(BricolageTitle, FontWeight.Bold, 16, 20, 0.0)
+    val passValue = style(MontserratTitle, FontWeight.Bold, 16, 20, 0.0)
         .copy(fontFeatureSettings = "tnum")
 }
 
 /** Estilos para el kiosco: lectura a 1–2 m de distancia. */
 object KioskType {
-    val hero = style(BricolageDisplay, FontWeight.ExtraBold, 64, 68, -1.6)
-    val title = style(BricolageDisplay, FontWeight.ExtraBold, 44, 50, -1.0)
-    val subtitle = style(BricolageDisplay, FontWeight.SemiBold, 26, 32, -0.2)
-    val clock = style(BricolageDisplay, FontWeight.Bold, 52, 56, -1.0).copy(fontFeatureSettings = "tnum")
+    val hero = style(MontserratDisplay, FontWeight.ExtraBold, 56, 62, -0.8)
+    val title = style(MontserratDisplay, FontWeight.ExtraBold, 40, 46, -0.5)
+    val subtitle = style(MontserratDisplay, FontWeight.SemiBold, 24, 30, 0.0)
+    val clock = style(MontserratDisplay, FontWeight.Bold, 48, 54, -0.5).copy(fontFeatureSettings = "tnum")
     val body = style(AtkinsonHyperlegible, FontWeight.Normal, 20, 28, 0.1)
 }
