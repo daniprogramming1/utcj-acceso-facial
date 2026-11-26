@@ -22,6 +22,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -238,4 +241,46 @@ fun StepIndicator(steps: List<String>, current: Int, modifier: Modifier = Modifi
             color = cs.primary
         )
     }
+}
+
+/* ---------- Error y sin conexión ---------- */
+
+/** Error útil y humano: qué pasó, qué puede hacer y un botón para reintentar. */
+@Composable
+fun ErrorState(
+    title: String,
+    message: String,
+    modifier: Modifier = Modifier,
+    retryText: String = "Intentar de nuevo",
+    onRetry: (() -> Unit)? = null
+) {
+    EmptyState(
+        title = title,
+        message = message,
+        modifier = modifier,
+        illustration = {
+            IconBadge(Icons.Rounded.ErrorOutline, Tone.Danger, size = 72.dp)
+        },
+        action = onRetry?.let { retry -> { SecondaryButton(retryText, onClick = retry, icon = Icons.Rounded.Refresh) } }
+    )
+}
+
+/**
+ * Aviso de «sin conexión» para lo alto de una pantalla. La app sigue funcionando sin internet;
+ * [pending] cuántas cosas esperan para subirse.
+ */
+@Composable
+fun OfflineBanner(modifier: Modifier = Modifier, pending: Int = 0) {
+    val message = if (pending > 0) {
+        "Seguimos trabajando sin internet. $pending ${if (pending == 1) "registro espera" else "registros esperan"} para subirse."
+    } else {
+        "Seguimos trabajando sin internet. Lo nuevo se subirá al volver la señal."
+    }
+    AlertBanner(
+        title = "Sin conexión",
+        message = message,
+        tone = Tone.Warning,
+        icon = Icons.Rounded.CloudOff,
+        modifier = modifier
+    )
 }

@@ -2,13 +2,17 @@ package edu.utcj.acceso.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Badge
+import androidx.compose.material.icons.rounded.Cancel
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.RemoveCircleOutline
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Face
 import androidx.compose.material.icons.rounded.Fingerprint
@@ -93,7 +97,17 @@ fun IncidentCategory.tone(): Tone = when (this) {
     IncidentCategory.OTRO -> Tone.Brand
 }
 
-/** Chip de estado con punto de color. */
+/** Ícono por defecto de cada tono: ningún estado se comunica solo con color. */
+fun Tone.defaultIcon(): ImageVector = when (this) {
+    Tone.Brand -> Icons.Rounded.Verified
+    Tone.Success -> Icons.Rounded.CheckCircle
+    Tone.Warning -> Icons.Rounded.Schedule
+    Tone.Danger -> Icons.Rounded.Cancel
+    Tone.Info -> Icons.Rounded.Info
+    Tone.Neutral -> Icons.Rounded.RemoveCircleOutline
+}
+
+/** Chip de estado: ícono + texto (el ícono del tono si no se indica otro). */
 @Composable
 fun StatusPill(
     text: String,
@@ -109,11 +123,7 @@ fun StatusPill(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        if (icon != null) {
-            Icon(icon, contentDescription = null, tint = c.accent, modifier = Modifier.size(14.dp))
-        } else {
-            Box(Modifier.size(6.dp).background(c.accent, CircleShape))
-        }
+        Icon(icon ?: tone.defaultIcon(), contentDescription = null, tint = c.accent, modifier = Modifier.size(14.dp))
         Text(text, style = MaterialTheme.typography.labelMedium, color = c.content, maxLines = 1)
     }
 }

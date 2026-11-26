@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -28,6 +29,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -149,6 +152,50 @@ fun AccesoTopBar(
             scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainer
         )
     )
+}
+
+/**
+ * Barra superior institucional: fondo azul marino UTCJ, título centrado en blanco y la pleca
+ * oficial debajo (como «Mi Credencial»). El título se marca como encabezado para TalkBack.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun InstitutionalTopBar(
+    title: String,
+    modifier: Modifier = Modifier,
+    onBack: (() -> Unit)? = null,
+    actions: @Composable RowScope.() -> Unit = {}
+) {
+    val bar = AppTheme.extended.topBar
+    val onBar = AppTheme.extended.onTopBar
+    Column(modifier) {
+        CenterAlignedTopAppBar(
+            title = {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.semantics { heading() }
+                )
+            },
+            navigationIcon = {
+                if (onBack != null) {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Atrás")
+                    }
+                }
+            },
+            actions = actions,
+            colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                containerColor = bar,
+                titleContentColor = onBar,
+                navigationIconContentColor = onBar,
+                actionIconContentColor = onBar
+            )
+        )
+        PlecaStripe()
+    }
 }
 
 /** Indicador de conexión / sincronización: «En línea», «Sin conexión», «Pendientes: N». */
