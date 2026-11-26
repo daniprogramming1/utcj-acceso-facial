@@ -42,3 +42,9 @@ Una línea por decisión: qué se decidió y por qué.
 | 2026-11-23 | Las bajas de alumno son lápidas (matrícula + hora), no borrados | Así se propagan a las demás casetas sin dejar datos personales en la nube |
 | 2026-11-23 | El teléfono del alumno nunca usa Firestore | Lo sube la caseta que lo aprueba; así las reglas no tienen que confiar en alumnos |
 | 2026-11-23 | El módulo `server/` (Ktor + PostgreSQL) queda intacto y sin commit | Decisión del usuario: se evalúa después |
+| 2026-11-25 | El alumno entra con su cuenta Microsoft institucional (`al` + matrícula + `@utcj.edu.mx`) y solo LEE su propio estatus | Se entera al instante de aprobaciones y suspensiones sin poder escribir nada: aprobar sigue siendo en persona |
+| 2026-11-25 | La matrícula sale del correo verificado por Microsoft, no la escribe el alumno | Nadie puede consultar el pase de otro; las reglas hacen la misma cuenta en el servidor |
+| 2026-11-25 | `cuentas_prueba/{correo}` liga a mano una cuenta con una matrícula | Permite probar con cuentas personales y atender correos fuera del formato |
+| 2026-11-25 | La sesión del alumno usa una instancia de Firebase aparte («alumno») | En un teléfono que también es caseta, entrar como alumno no rompe la sesión anónima de la caseta |
+| 2026-11-25 | Si la nube dice «aprobado» con la llave de este teléfono, el pase se activa solo | Sustituye al botón «Ya me aprobaron» para quien conecta su cuenta; si la llave no coincide, se le pide registrarse de nuevo |
+| 2026-11-25 | Tenant `common` mientras se prueba; en producción, el ID de tenant de la UTCJ | Con `common` entran cuentas personales; el tenant institucional limita la entrada a cuentas de la UTCJ |

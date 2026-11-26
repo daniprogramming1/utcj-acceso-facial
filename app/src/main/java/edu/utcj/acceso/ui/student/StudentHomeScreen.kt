@@ -68,6 +68,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import edu.utcj.acceso.brand.BrandConfig
+import edu.utcj.acceso.data.remote.CloudPass
+import edu.utcj.acceso.data.remote.SignInOutcome
+import edu.utcj.acceso.data.remote.StudentCloudAccount
+import edu.utcj.acceso.data.remote.StudentCloudState
 import edu.utcj.acceso.data.repository.SettingsRepository
 import edu.utcj.acceso.data.repository.StudentRepository
 import edu.utcj.acceso.domain.model.ConsentRecord
@@ -102,14 +106,21 @@ import edu.utcj.acceso.ui.theme.Motion
 import edu.utcj.acceso.ui.theme.Spacing
 import edu.utcj.acceso.util.MaxBrightnessEffect
 import edu.utcj.acceso.util.TimeUtil
+import edu.utcj.acceso.util.findActivity
 import edu.utcj.acceso.util.isCompactWidth
+import android.app.Activity
+import androidx.compose.ui.platform.LocalContext
+import java.util.Base64
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
@@ -125,13 +136,33 @@ enum class StudentQrTab(val label: String) { ACCESS("QR de acceso"), REGISTRATIO
 
 private const val QR_TICK_MS = 250L
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class StudentHomeViewModel @Inject constructor(
     private val students: StudentRepository,
     private val settings: SettingsRepository,
-    private val keys: QrKeyStore
+    private val keys: QrKeyStore,
+    private val cloudAccount: StudentCloudAccount
 ) : ViewModel() {
     val matricula: String? = settings.getRememberedStudent()
+
+    /** Llave pública de este teléfono en Base64; `null` hasta que se lee del Keystore. */
+    private val localKey = MutableStateFlow<LocalKey?>(null)
+
+    /** Cuenta Microsoft del alumno y lo que dice la nube de su pase. */
+    val cloud: StateFlow<StudentCloudState> = localKey.filterNotNull()
+        .flatMapLatest { key -> matricula?.let { cloudAccount.state(it, key.base64) } ?: flowOf(StudentCloudState.Disabled) }
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            if (cloudAccount.isEnabled) StudentCloudState.Working else StudentCloudState.Disabled
+        )
+
+    private val _cloudSigningIn = MutableStateFlow(false)
+    val cloudSigningIn: StateFlow<Boolean> = _cloudSigningIn.asStateFlow()
+
+    private val _cloudError = MutableStateFlow<String?>(null)
+    val cloudError: StateFlow<String?> = _cloudError.asStateFlow()
 
     val student: StateFlow<Student?> = (matricula?.let { students.observe(it) } ?: flowOf(null))
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -160,6 +191,7 @@ class StudentHomeViewModel @Inject constructor(
             val mat = matricula ?: return@launch
             signer = withContext(Dispatchers.Default) { runCatching { keys.get(mat) }.getOrNull() }
             _hasKey.value = signer != null
+            localKey.value = LocalKey(signer?.publicKey?.let { Base64.getEncoder().encodeToString(it) })
             val s = students.get(mat)
             // Mismo equipo que el guardia (demo) o aprobado: abrir directo en el QR de acceso.
             if (s?.status?.allowsAccess() == true) _tab.value = StudentQrTab.ACCESS
@@ -178,6 +210,34 @@ class StudentHomeViewModel @Inject constructor(
             )
             QrRenderer.render(raw).asImageBitmap()
         }
+    }
+
+    init {
+        // La caseta aprobó ESTE teléfono: el pase se activa solo, sin «Ya me aprobaron».
+        viewModelScope.launch {
+            cloud.collect { state ->
+                val pass = ((state as? StudentCloudState.Linked)?.pass as? CloudPass.Decided) ?: return@collect
+                if (pass.status.allowsAccess() && pass.keyMatches && !_markedApproved.value) markApproved()
+            }
+        }
+    }
+
+    fun signInCloud(activity: Activity) {
+        if (_cloudSigningIn.value) return
+        viewModelScope.launch {
+            _cloudSigningIn.value = true
+            _cloudError.value = null
+            when (val outcome = cloudAccount.signIn(activity)) {
+                is SignInOutcome.Failed -> _cloudError.value = outcome.userMessage
+                SignInOutcome.Cancelled, SignInOutcome.Success -> Unit
+            }
+            _cloudSigningIn.value = false
+        }
+    }
+
+    fun signOutCloud() {
+        _cloudError.value = null
+        cloudAccount.signOut()
     }
 
     fun selectTab(t: StudentQrTab) { _tab.value = t }
@@ -218,9 +278,13 @@ class StudentHomeViewModel @Inject constructor(
 
     fun signOut() {
         stopAccessQr()
+        cloudAccount.signOut()
         settings.setRememberedStudent(null)
     }
 }
+
+/** Envoltorio para distinguir «llave aún no leída» (`null` afuera) de «no hay llave» (`base64 == null`). */
+private data class LocalKey(val base64: String?)
 
 @Composable
 fun StudentHomeScreen(
@@ -241,6 +305,10 @@ fun StudentHomeScreen(
     val regQr by vm.registrationQr.collectAsStateWithLifecycle()
     val accessQr by vm.accessQr.collectAsStateWithLifecycle()
     val markedApproved by vm.markedApproved.collectAsStateWithLifecycle()
+    val cloud by vm.cloud.collectAsStateWithLifecycle()
+    val cloudSigningIn by vm.cloudSigningIn.collectAsStateWithLifecycle()
+    val cloudError by vm.cloudError.collectAsStateWithLifecycle()
+    val activity = LocalContext.current.findActivity()
     // El QR de acceso solo se genera mientras ese modo está visible.
     DisposableEffect(tab, hasKey) {
         if (tab == StudentQrTab.ACCESS && hasKey) vm.startAccessQr() else vm.stopAccessQr()
@@ -262,7 +330,12 @@ fun StudentHomeScreen(
         onBack = onBack,
         onReRegister = onReRegister,
         onDeleteData = { onDeleteData(vm.matricula) },
-        onSignOut = { vm.signOut(); onSignedOut() }
+        onSignOut = { vm.signOut(); onSignedOut() },
+        cloud = cloud,
+        cloudSigningIn = cloudSigningIn,
+        cloudError = cloudError,
+        onCloudSignIn = { activity?.let(vm::signInCloud) },
+        onCloudSignOut = vm::signOutCloud
     )
 }
 
@@ -282,9 +355,25 @@ fun StudentHomeContent(
     onBack: () -> Unit,
     onReRegister: () -> Unit,
     onDeleteData: () -> Unit,
-    onSignOut: () -> Unit
+    onSignOut: () -> Unit,
+    cloud: StudentCloudState = StudentCloudState.Disabled,
+    cloudSigningIn: Boolean = false,
+    cloudError: String? = null,
+    onCloudSignIn: () -> Unit = {},
+    onCloudSignOut: () -> Unit = {}
 ) {
     var confirmSignOut by remember { mutableStateOf(false) }
+    val cloudCard: @Composable () -> Unit = {
+        CloudAccountCard(
+            state = cloud,
+            matricula = matricula,
+            signingIn = cloudSigningIn,
+            signInError = cloudError,
+            onSignIn = onCloudSignIn,
+            onSignOut = onCloudSignOut,
+            onReRegister = onReRegister
+        )
+    }
     val compact = isCompactWidth()
     Scaffold(
         topBar = {
@@ -321,12 +410,16 @@ fun StudentHomeContent(
             if (compact) {
                 Column(Modifier.widthIn(max = 640.dp), verticalArrangement = Arrangement.spacedBy(Spacing.xl)) {
                     pass(Modifier)
+                    cloudCard()
                     DetailsCard(student, onReRegister, onDeleteData)
                 }
             } else {
                 Row(Modifier.widthIn(max = 1100.dp), horizontalArrangement = Arrangement.spacedBy(Spacing.xl)) {
                     pass(Modifier.weight(1f))
-                    Column(Modifier.weight(1f)) { DetailsCard(student, onReRegister, onDeleteData) }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xl)) {
+                        cloudCard()
+                        DetailsCard(student, onReRegister, onDeleteData)
+                    }
                 }
             }
             Spacer(Modifier.height(Spacing.xxl))

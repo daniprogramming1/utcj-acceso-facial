@@ -24,6 +24,25 @@ service cloud.firestore {
         && request.resource.data.serverUpdatedAt == request.time;
     }
 
+    // Alumno que entró con su cuenta Microsoft institucional (o una de prueba ligada a mano).
+    function microsoftEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    function isMicrosoftUser() {
+      return signedIn()
+        && request.auth.token.firebase.sign_in_provider == 'microsoft.com'
+        && request.auth.token.email is string;
+    }
+
+    // al{matrícula}@utcj.edu.mx (igual que BrandConfig / InstitutionalEmail), o cuentas_prueba/{correo}.
+    function ownsMatricula(matricula) {
+      let testPath = /databases/$(database)/documents/cuentas_prueba/$(microsoftEmail());
+      return isMicrosoftUser()
+        && (microsoftEmail() == 'al' + matricula.lower() + '@utcj.edu.mx'
+            || (exists(testPath) && get(testPath).data.matricula == matricula));
+    }
+
     function validStudent(matricula) {
       let d = request.resource.data;
       let tombstoneKeys = ['matricula', 'deleted', 'updatedAtMs', 'deviceUid', 'serverUpdatedAt'];
@@ -44,9 +63,16 @@ service cloud.firestore {
       allow list, write: if false;
     }
 
+    // Cuentas de prueba o excepciones: { matricula }. Solo desde la consola; cada cuenta lee la suya.
+    match /cuentas_prueba/{email} {
+      allow get: if isMicrosoftUser() && microsoftEmail() == email;
+      allow list, write: if false;
+    }
+
     // Alumnos compartidos entre casetas. Gana el cambio más reciente (updatedAtMs).
+    // El alumno solo puede LEER su propio documento; nunca escribe.
     match /students/{matricula} {
-      allow read: if isCaseta();
+      allow read: if isCaseta() || ownsMatricula(matricula);
       allow create: if isCaseta() && stamped() && validStudent(matricula);
       allow update: if isCaseta() && stamped() && validStudent(matricula)
         && request.resource.data.updatedAtMs > resource.data.updatedAtMs;

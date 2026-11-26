@@ -109,7 +109,27 @@ La app funciona 100 % sin conexión. Con Firebase, las casetas forman una red: l
 | `visitors/{uid}_{id}`, `incidents/{uid}_{id}` | Copia central de visitantes e incidencias | Solo subida |
 | `casetas/{uid}` | Alta de cada caseta: `{ nombre, activa }` | Solo se escribe desde la consola |
 
-El teléfono del alumno **nunca** se conecta a Firestore: su registro lo sube la caseta que aprueba su QR. Una baja de datos deja en la nube solo una «lápida» con la matrícula y la hora.
+| `cuentas_prueba/{correo}` | `{ matricula }`: liga a mano una cuenta Microsoft con una matrícula | Solo se escribe desde la consola |
+
+El teléfono del alumno **nunca escribe** en Firestore: su registro lo sube la caseta que aprueba su QR. Si el alumno conecta su cuenta Microsoft, solo puede **leer** su propio documento (ver abajo). Una baja de datos deja en la nube solo una «lápida» con la matrícula y la hora.
+
+### Cuenta institucional del alumno (Microsoft)
+
+En *Mi acceso*, la tarjeta **Tu cuenta UTCJ** deja entrar con Microsoft. La matrícula sale del correo verificado: `al` + matrícula + `@utcj.edu.mx` (`InstitutionalEmail`, igual que `ownsMatricula()` en `firestore.rules`). Con la cuenta conectada:
+
+- El pase se activa solo cuando la caseta lo aprueba **con la llave de ese teléfono**; si lo aprobaron con otro teléfono, se le pide registrarse de nuevo.
+- Ve al momento si lo rechazan, lo suspenden o se borraron sus datos.
+- No puede escribir nada: aprobar sigue siendo en persona. El pase y el QR funcionan igual sin cuenta y sin internet.
+
+La sesión usa una instancia de Firebase aparte («alumno»), así no interfiere con la de una caseta en el mismo teléfono.
+
+**Configurarlo:**
+1. **Microsoft Entra → Registros de aplicaciones → Nuevo registro.** Tipos de cuenta: *cualquier directorio organizativo y cuentas personales* (para pruebas). URI de redirección *Web*: `https://verificaciondematricula.firebaseapp.com/__/auth/handler`. Crea un secreto de cliente.
+2. **Firebase → Authentication → Método de acceso → Microsoft:** pega el ID de aplicación y el secreto.
+3. **Huellas SHA** de cada certificado de firma en la app Android de Firebase (la de debug ya está registrada).
+4. **Producción:** cambia `BrandConfig.MICROSOFT_TENANT` de `common` al ID de tenant de la UTCJ, y pide a TI que registre la app en su Entra (o que autorice la de prueba).
+
+**Probar con una cuenta personal:** crea en Firestore `cuentas_prueba/<tu correo en minúsculas>` con `matricula` = la matrícula del pase que quieres ver.
 
 ### Configurarlo (una vez)
 

@@ -38,6 +38,19 @@ object BrandConfig {
     const val MATRICULA_NUMERIC = true
 
     /**
+     * Cuenta institucional del alumno en Microsoft 365: `al` + matrícula + `@utcj.edu.mx`.
+     * Si cambia, actualizar también `ownsMatricula()` en `firestore.rules`.
+     */
+    const val STUDENT_EMAIL_PREFIX = "al"
+    const val STUDENT_EMAIL_DOMAIN = "utcj.edu.mx"
+
+    /**
+     * Tenant de Microsoft Entra para «Entrar con Microsoft». `common` acepta cuentas personales
+     * (pruebas). En producción: el ID de tenant de la UTCJ, para que solo entren sus cuentas.
+     */
+    const val MICROSOFT_TENANT = "common"
+
+    /**
      * Carreras que el alumno elige al registrarse (con «Otra carrera…» como respaldo).
      * Tomadas de los datos del proyecto (CSV de estatus y capturas): CONFIRMAR con Servicios
      * Escolares y mantener igual que la columna `carrera` del CSV institucional.
