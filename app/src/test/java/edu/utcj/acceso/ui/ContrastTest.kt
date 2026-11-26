@@ -3,6 +3,7 @@ package edu.utcj.acceso.ui
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
+import edu.utcj.acceso.brand.BrandConfig
 import edu.utcj.acceso.domain.time.DayPhase
 import edu.utcj.acceso.ui.components.horizonPaletteFor
 import edu.utcj.acceso.ui.kiosk.KioskColors
@@ -73,6 +74,15 @@ class ContrastTest {
             // Franja «Acceso permitido / denegado»: texto grande (onSuccess/onDanger) sobre el acento.
             check("$mode banner permitido", e.onSuccess, e.success, large)
             check("$mode banner denegado", e.onDanger, e.danger, large)
+        }
+    }
+
+    @Test
+    fun institutionalTopBarAndLogo() {
+        listOf(LightExtendedColors to "claro", DarkExtendedColors to "oscuro").forEach { (e, mode) ->
+            check("$mode título / barra superior", e.onTopBar, e.topBar, text)
+            // El logotipo verde oficial no se recolorea: sobre la barra marina debe leerse (≥ 3:1).
+            check("$mode logotipo / barra superior", BrandConfig.palette.primaryBright, e.topBar, large)
         }
     }
 
