@@ -59,3 +59,12 @@ Una línea por decisión: qué se decidió y por qué.
 | 2026-11-25 | Montserrat (OFL) en títulos en lugar de Bricolage Grotesque | No hay manual UTCJ con fuente libre para apps; es la alternativa acordada |
 | 2026-11-25 | StatusPill siempre lleva ícono (uno por tono) | Ningún estado debe comunicarse solo con color |
 | 2026-11-25 | Fase 1 cambia valores de los tokens sin renombrarlos | Evita tocar ~40 llamadas; las pantallas se rehacen en las Fases 2–5 |
+| 2026-11-26 | Login único con Firebase Auth: Microsoft (alumnos y personal UTCJ) y correo/contraseña (personal externo, cuentas creadas por el admin) | Una sola puerta de entrada; nadie se registra desde la app |
+| 2026-11-26 | Perfil fijo del teléfono (alumno o guardia) en preferencias cifradas; solo «Restablecer» lo cambia | Evita que un teléfono de alumno se use como caseta o al revés |
+| 2026-11-26 | Guardias: guardias/{correo} con activa:true, editado solo desde la consola | Dar de alta o de baja a un guardia no requiere tocar los teléfonos |
+| 2026-11-26 | La caseta tiene ID propio (casetas/{casetaId}); la app la crea desactivada con su nombre y el admin la activa | Ya no depende de una sesión anónima; activar es un solo clic |
+| 2026-11-26 | PIN local por guardia (PBKDF2, 6+ dígitos, bloqueo 5 intentos por guardia) en lugar de la contraseña única | Varios guardias se turnan y trabajan sin internet tras su primer login |
+| 2026-11-26 | Cada evento de bitácora guarda guardUid (Room v4) y los documentos subidos llevan casetaId + uploadedBy | Las reglas exigen guardia activo + caseta activa en cada escritura |
+| 2026-11-26 | Restablecer exige el PIN y desactiva la caseta en Firestore | Un teléfono perdido o reciclado no sigue escribiendo en la red |
+| 2026-11-26 | Se retiran onboarding, elección de rol y «¿Ya te registraste?» | El login y el perfil fijo los sustituyen |
+| 2026-11-26 | AccountRepository solo se activa si Firebase está inicializado en el proceso | En pruebas (Robolectric) google-services.json existe pero Firebase no arranca |
