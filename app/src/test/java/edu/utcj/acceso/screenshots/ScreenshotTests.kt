@@ -51,8 +51,23 @@ import edu.utcj.acceso.ui.student.QrUi
 import edu.utcj.acceso.ui.student.RegStep
 import edu.utcj.acceso.ui.student.RegistrationContent
 import edu.utcj.acceso.ui.student.RegistrationUi
-import edu.utcj.acceso.ui.student.StudentHomeContent
-import edu.utcj.acceso.ui.student.StudentQrTab
+import edu.utcj.acceso.ui.student.CredentialContent
+import edu.utcj.acceso.ui.student.CredentialFace
+import edu.utcj.acceso.ui.student.HistoryUi
+import edu.utcj.acceso.ui.student.NewsContent
+import edu.utcj.acceso.ui.student.NewsUi
+import edu.utcj.acceso.ui.student.NoticesContent
+import edu.utcj.acceso.ui.student.ProfileContent
+import edu.utcj.acceso.ui.student.StudentPanelScaffold
+import edu.utcj.acceso.ui.student.StudentSection
+import edu.utcj.acceso.data.news.NewsCategory
+import edu.utcj.acceso.data.news.NewsPost
+import edu.utcj.acceso.data.notices.Notice
+import edu.utcj.acceso.data.notices.NoticeKind
+import edu.utcj.acceso.data.remote.CloudPass
+import edu.utcj.acceso.data.remote.HistoryEntry
+import edu.utcj.acceso.data.remote.HistoryResult
+import edu.utcj.acceso.data.remote.StudentCloudState
 import edu.utcj.acceso.ui.scan.PanelScanResult
 import edu.utcj.acceso.ui.scan.ScanCardModel
 import edu.utcj.acceso.ui.scan.ScanContent
@@ -177,57 +192,121 @@ class ScreenshotTests {
         createdAtMs = TestTime.at(2026, 9, 1, 9), correo = "ana.lopez@utcj.edu.mx", hasQrKey = true
     )
 
-    /** Pase vivo a las 7:42 (amanecer en Juárez), con 42 s restantes. */
+    private val approved get() = ana.copy(status = StudentStatus.APPROVED)
+
+    /** Panel del alumno: credencial con la barra inferior (cara inicial = [face]). */
+    @Composable
+    private fun CredentialBody(
+        status: StudentStatus,
+        face: CredentialFace,
+        secondsToRenew: Int = 28,
+        nowMs: Long = TestTime.at(2026, 10, 8, 7, 42)
+    ) {
+        StudentPanelScaffold(StudentSection.CREDENTIAL, unreadNotices = 2, onSection = {}) { _, padding ->
+            CredentialContent(
+                matricula = "20231045",
+                student = if (status.allowsAccess()) approved else ana.copy(status = status),
+                status = status,
+                hasKey = true,
+                accessQr = QrUi(QrRenderer.render(DEMO_ACCESS_QR).asImageBitmap(), secondsToRenew, 40),
+                registrationQr = QrRenderer.render(DEMO_REGISTRATION_QR).asImageBitmap(),
+                nowMs = nowMs,
+                contentPadding = padding,
+                onFaceChange = {}, onReRegister = {},
+                pagerState = rememberPagerState(initialPage = face.ordinal) { CredentialFace.entries.size }
+            )
+        }
+    }
+
     @Test
-    fun s04_studentAccessQr() = shot("04-alumno-qr-acceso") { PassBody() }
+    fun s04_studentCredentialFront() = shot("04-alumno-credencial") { CredentialBody(StudentStatus.APPROVED, CredentialFace.FRONT) }
+
+    /** Reverso a las 7:42 (amanecer en Juárez): código vigente, faltan 28 s para renovarse. */
+    @Test
+    fun s04b_studentAccessCode() = shot("04b-alumno-codigo-acceso") { CredentialBody(StudentStatus.APPROVED, CredentialFace.BACK) }
+
+    @Test
+    fun s04c_studentPendingCode() = shot("04c-alumno-codigo-registro") { CredentialBody(StudentStatus.PENDING, CredentialFace.BACK) }
+
+    /** De noche (21:15) en tema oscuro: la banda del pase sigue la hora real. */
+    @Test
+    fun s04d_studentCodeNight() = shot("04d-alumno-codigo-noche", dark = true) {
+        CredentialBody(StudentStatus.APPROVED, CredentialFace.BACK, secondsToRenew = 9, nowMs = TestTime.at(2026, 10, 8, 21, 15))
+    }
+
+    @Test
+    fun s04e_studentFrontPendingDark() = shot("04e-alumno-credencial-pendiente-oscuro", dark = true) {
+        CredentialBody(StudentStatus.PENDING, CredentialFace.FRONT)
+    }
+
+    private val demoNews = listOf(
+        NewsPost(1, "Villa Navideña UTCJ 2026", "Consulta el programa de actividades: ¡la magia de la Navidad llega a la UTCJ! La universidad invita a toda su comunidad…", "https://www.utcj.edu.mx/villa-navidena-utcj-2026/", null, TestTime.at(2026, 10, 8, 9)),
+        NewsPost(2, "Bazar para Emprendedores", "La comunidad UTCJ se reúne para impulsar el espíritu emprendedor. Si eres alumno o docente y tienes un proyecto…", "https://www.utcj.edu.mx/bazar/", null, TestTime.at(2026, 10, 8, 8)),
+        NewsPost(3, "Proceso de pago de titulación – diciembre 2026", "Paso 1: ingresa a SISE y descarga tu referencia de pago en el apartado de Finanzas…", "https://www.utcj.edu.mx/titulacion/", null, TestTime.at(2026, 10, 6, 12)),
+        NewsPost(4, "Convocatoria de movilidad internacional", "Estudia un cuatrimestre en el extranjero. Revisa los requisitos y fechas de entrega de documentos…", "https://www.utcj.edu.mx/movilidad/", null, TestTime.at(2026, 9, 20, 12))
+    )
+    private val demoCategories = listOf(NewsCategory(11, "Noticias UTCJ"), NewsCategory(13, "Convocatorias"), NewsCategory(12, "Eventos"), NewsCategory(83, "Avisos permanentes"))
 
     @Composable
-    private fun PassBody() {
-        StudentHomeContent(
-            matricula = "20231045",
-            student = ana.copy(status = StudentStatus.APPROVED),
-            hasKey = true,
-            tab = StudentQrTab.ACCESS,
-            registrationQr = null,
-            accessQr = QrUi(QrRenderer.render(DEMO_ACCESS_QR).asImageBitmap(), 42, 60),
-            registrationDone = true,
-            nowMs = TestTime.at(2026, 10, 8, 7, 42),
-            onTab = {}, onMarkApproved = {},
-            onBack = {}, onReRegister = {}, onDeleteData = {}, onSignOut = {}
-        )
+    private fun NewsBody(ui: NewsUi) {
+        StudentPanelScaffold(StudentSection.NEWS, unreadNotices = 2, onSection = {}) { _, padding ->
+            NewsContent(ui, TestTime.at(2026, 10, 8, 18), padding, onRefresh = {}, onLoadMore = {}, onCategory = {}, onOpen = {})
+        }
     }
 
     @Test
-    fun s04b_studentRegistrationQr() = shot("04b-alumno-qr-registro") {
-        StudentHomeContent(
-            matricula = "20231045",
-            student = ana,
-            hasKey = true,
-            tab = StudentQrTab.REGISTRATION,
-            registrationQr = QrRenderer.render(DEMO_REGISTRATION_QR).asImageBitmap(),
-            accessQr = null,
-            registrationDone = false,
-            nowMs = TestTime.at(2026, 10, 8, 7, 42),
-            onTab = {}, onMarkApproved = {},
-            onBack = {}, onReRegister = {}, onDeleteData = {}, onSignOut = {}
-        )
+    fun s17_news() = shot("17-alumno-noticias") {
+        NewsBody(NewsUi(posts = demoNews, categories = demoCategories, loading = false))
     }
 
-    /** Pase vivo de noche (21:15) en tema oscuro: el cielo cambia con la hora real. */
     @Test
-    fun s04c_studentAccessQrNight() = shot("04c-alumno-pase-noche", dark = true) {
-        StudentHomeContent(
-            matricula = "20231045",
-            student = ana.copy(status = StudentStatus.APPROVED),
-            hasKey = true,
-            tab = StudentQrTab.ACCESS,
-            registrationQr = null,
-            accessQr = QrUi(QrRenderer.render(DEMO_ACCESS_QR).asImageBitmap(), 12, 60),
-            registrationDone = true,
-            nowMs = TestTime.at(2026, 10, 8, 21, 15),
-            onTab = {}, onMarkApproved = {},
-            onBack = {}, onReRegister = {}, onDeleteData = {}, onSignOut = {}
-        )
+    fun s17b_newsCached() = shot("17b-alumno-noticias-guardadas") {
+        NewsBody(NewsUi(posts = demoNews.drop(1), loading = false, fromCache = true, endReached = true))
+    }
+
+    @Test
+    fun s17c_newsLoading() = shot("17c-alumno-noticias-cargando") { NewsBody(NewsUi()) }
+
+    private val demoNotices = listOf(
+        Notice("deny:1", NoticeKind.DENIED_AT_GATE, "No pudiste entrar en Caseta Entrada A", "Motivo: Código vencido. Si crees que es un error, muestra tu credencial física en la caseta.", null, TestTime.at(2026, 10, 8, 7, 12), read = false),
+        Notice("inst:1", NoticeKind.URGENT, "Suspensión de clases por viento", "Por alerta de Protección Civil no habrá clases presenciales el viernes. Revisa tu correo institucional.", "https://www.utcj.edu.mx/avisos/", TestTime.at(2026, 10, 7, 20), read = false),
+        Notice("acct:APPROVED:1", NoticeKind.ACTIVATED, "Tu credencial fue activada", "Ya puedes entrar con tu código de acceso. Se renueva solo y cada código sirve una vez.", null, TestTime.at(2026, 9, 1, 9), read = true),
+        Notice("inst:2", NoticeKind.EVENT, "Feria de empleabilidad", "Más de 40 empresas de la región en el gimnasio, de 9:00 a 14:00.", null, TestTime.at(2026, 8, 28, 10), read = true)
+    )
+
+    @Test
+    fun s18_notices() = shot("18-alumno-avisos") {
+        StudentPanelScaffold(StudentSection.NOTICES, unreadNotices = 2, onSection = {}) { _, padding ->
+            NoticesContent(demoNotices, padding, onOpenLink = {})
+        }
+    }
+
+    @Test
+    fun s18b_noticesEmpty() = shot("18b-alumno-avisos-vacio") {
+        StudentPanelScaffold(StudentSection.NOTICES, unreadNotices = 0, onSection = {}) { _, padding ->
+            NoticesContent(emptyList(), padding, onOpenLink = {})
+        }
+    }
+
+    private val demoHistory = listOf(
+        HistoryEntry("e1", TestTime.at(2026, 10, 8, 7, 14), "Caseta Entrada A", AccessResult.ALLOWED, null),
+        HistoryEntry("e2", TestTime.at(2026, 10, 8, 7, 12), "Caseta Entrada A", AccessResult.DENIED, "Código vencido"),
+        HistoryEntry("e3", TestTime.at(2026, 10, 7, 6, 58), "Caseta Norte", AccessResult.ALLOWED, null)
+    )
+
+    @Test
+    fun s19_profile() = shot("19-alumno-perfil") {
+        StudentPanelScaffold(StudentSection.PROFILE, unreadNotices = 0, onSection = {}) { _, padding ->
+            ProfileContent(
+                matricula = "20231045", student = approved, status = StudentStatus.APPROVED,
+                history = HistoryUi.Ready(HistoryResult.Loaded(demoHistory)),
+                clockOffsetMs = -34_000L,
+                cloud = StudentCloudState.Linked("al20231045@utcj.edu.mx", CloudPass.Decided(StudentStatus.APPROVED, "Ian", TestTime.at(2026, 9, 1, 9), keyMatches = true)),
+                cloudSigningIn = false, cloudError = null, versionName = "1.3.0", contentPadding = padding,
+                onCloudSignIn = {}, onRefreshHistory = {}, onPrivacy = {}, onReRegister = {},
+                onDeleteData = {}, onSignOut = {}, onResetDevice = {}
+            )
+        }
     }
 
     @Test
@@ -320,7 +399,7 @@ class ScreenshotTests {
     // ---- Texto grande (fontScale 1.5): nada debe cortarse ni encimarse ----
 
     @Test
-    fun a11y_pass() = shot("a11y-04-pase-texto-grande", fontScale = 1.5f) { PassBody() }
+    fun a11y_pass() = shot("a11y-04-codigo-texto-grande", fontScale = 1.5f) { CredentialBody(StudentStatus.APPROVED, CredentialFace.BACK) }
 
     @Test
     fun a11y_registration() = shot("a11y-03b-registro-texto-grande", fontScale = 1.5f) { RegistrationDataBody() }
