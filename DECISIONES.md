@@ -68,3 +68,20 @@ Una línea por decisión: qué se decidió y por qué.
 | 2026-11-26 | Restablecer exige el PIN y desactiva la caseta en Firestore | Un teléfono perdido o reciclado no sigue escribiendo en la red |
 | 2026-11-26 | Se retiran onboarding, elección de rol y «¿Ya te registraste?» | El login y el perfil fijo los sustituyen |
 | 2026-11-26 | AccountRepository solo se activa si Firebase está inicializado en el proceso | En pruebas (Robolectric) google-services.json existe pero Firebase no arranca |
+| 2026-11-26 | Panel del alumno con barra inferior Credencial · Noticias · Avisos · Perfil; «Salir» solo en Perfil | Estructura tipo «Soy UdeG»; salir por accidente en la fila no debe ser posible |
+| 2026-11-26 | Credencial de dos caras en HorizontalPager; foto con iniciales hasta la Fase 4 | El guardia tomará la foto al aprobar; mientras tanto no se inventa una |
+| 2026-11-26 | Código de acceso: se renueva cada 40 s y vale 60 s | El último código mostrado aún sirve 20 s mientras lo escanean |
+| 2026-11-26 | Se elimina «Ya me aprobaron»; la activación llega por la nube (students/{matrícula} con la llave de este teléfono) | Un botón que el alumno toca solo no prueba nada |
+| 2026-11-26 | TalkBack anuncia solo «Código renovado» (announceForAccessibility al cambiar de código) | Leer la cuenta regresiva cada segundo vuelve inusable el lector |
+| 2026-11-26 | Pase vivo se conserva discreto: banda de horizonte bajo el QR del reverso | Es la idea firma, pero la credencial manda |
+| 2026-11-26 | Noticias desde la API REST de WordPress de utcj.edu.mx con HttpURLConnection + org.json, detrás de NewsRepository | Sin Retrofit/Moshi: dos endpoints de solo lectura no justifican dependencias |
+| 2026-11-26 | Coil 2.6 para imágenes y androidx.browser para Custom Tabs | Las únicas dependencias nuevas; las imágenes del sitio son webp grandes y Coil las cachea |
+| 2026-11-26 | Caché de la portada (página 1 sin filtro) en Room v5, reemplazada en cada carga | Se ve sin internet sin crecer sin límite |
+| 2026-11-26 | Chips: las 6 categorías con más notas, sin «Sin categoría» ni pop-ups | La API sí expone categorías; más de 6 chips no se leen en la fila |
+| 2026-11-26 | Avisos en Room (v5): de cuenta (los genera la app con IDs estables) e institucionales (copia de avisos en Firestore) | Se ven sin internet y no se duplican |
+| 2026-11-26 | Sin notificaciones push (FCM) por ahora: los avisos llegan al abrir la app | Enviar push necesita Cloud Functions (plan Blaze), que se decidió no contratar |
+| 2026-11-26 | Rechazos en caseta de los últimos 14 días generan un aviso privado con el motivo | El alumno entiende por qué no pasó sin preguntarle al guardia |
+| 2026-11-26 | El alumno lee sus propios eventos de access_events (regla ownsMatricula + índice matrícula/fecha) | Historial de entradas sin exponer la bitácora de otros |
+| 2026-11-26 | Cada evento sube casetaNombre; casetas/ sigue siendo solo de guardias | casetas/ guarda el correo de quien la creó; el alumno no debe verlo |
+| 2026-11-26 | Desfase del reloj con el encabezado Date del sitio UTCJ; aviso en Perfil si pasa de 20 s | El QR lleva la hora firmada; un reloj mal puesto se rechaza como «vencido» |
+| 2026-11-26 | Tile de Ajustes rápidos + atajo dinámico «Mi código» (solo en teléfonos de alumno) | El atajo estático no sirve con el sufijo .debug; en la caseta el tile aparece no disponible |

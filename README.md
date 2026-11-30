@@ -12,9 +12,17 @@ Generadas con Roborazzi (Robolectric, sin emulador) y datos ficticios — ver [T
 |---|---|---|---|
 | ![](docs/screenshots/01-onboarding.png) | ![](docs/screenshots/02-seleccion-de-rol.png) | ![](docs/screenshots/03b-registro-datos.png) | ![](docs/screenshots/03-registro-consentimiento.png) |
 
-| Alumno: QR de acceso (cuenta regresiva) | Alumno: QR de registro (pendiente) | Guardia: escáner | Guardia: aprobar registro |
+| Alumno: credencial | Alumno: código de acceso | Alumno: código de registro (pendiente) | Alumno: código de noche |
 |---|---|---|---|
-| ![](docs/screenshots/04-alumno-qr-acceso.png) | ![](docs/screenshots/04b-alumno-qr-registro.png) | ![](docs/screenshots/13-guardia-escaner.png) | ![](docs/screenshots/16-guardia-aprobar-registro.png) |
+| ![](docs/screenshots/04-alumno-credencial.png) | ![](docs/screenshots/04b-alumno-codigo-acceso.png) | ![](docs/screenshots/04c-alumno-codigo-registro.png) | ![](docs/screenshots/04d-alumno-codigo-noche.png) |
+
+| Alumno: Noticias UTCJ | Alumno: noticias guardadas (sin red) | Alumno: Avisos | Alumno: Perfil |
+|---|---|---|---|
+| ![](docs/screenshots/17-alumno-noticias.png) | ![](docs/screenshots/17b-alumno-noticias-guardadas.png) | ![](docs/screenshots/18-alumno-avisos.png) | ![](docs/screenshots/19-alumno-perfil.png) |
+
+| Guardia: escáner | Guardia: aprobar registro |
+|---|---|
+| ![](docs/screenshots/13-guardia-escaner.png) | ![](docs/screenshots/16-guardia-aprobar-registro.png) |
 
 | Guardia: acceso permitido | Guardia: acceso denegado |
 |---|---|
@@ -153,6 +161,20 @@ La sesión usa una instancia de Firebase aparte («alumno»), así no interfiere
 3. En la caseta, toca *Ya la dieron de alta*. Debe decir **Conectada como «Caseta Norte»** y sube sola lo que tenía pendiente.
 
 Para dar de baja una caseta (teléfono perdido), cambia `activa` a `false`: deja de leer y escribir al instante.
+
+### Publicar un aviso para los alumnos
+
+En Firestore, crea un documento en la colección `avisos` (el ID puede ser automático):
+
+| Campo | Tipo | Ejemplo |
+|---|---|---|
+| `titulo` | string (≤ 120) | `Suspensión de clases por viento` |
+| `texto` | string | `No habrá clases presenciales el viernes.` |
+| `tipo` | string: `general`, `urgente` o `evento` | `urgente` |
+| `enlace` | string `https://…` (opcional) | `https://www.utcj.edu.mx/avisos/` |
+| `publicadoEn` | timestamp | hoy |
+
+Aparece en la pestaña **Avisos** de los alumnos con sesión al abrir la app (no hay notificación push: requiere el plan Blaze). Borrar el documento lo quita de todos los teléfonos. Las noticias, en cambio, salen solas del sitio `utcj.edu.mx` (API de WordPress).
 
 ### Cómo funciona
 
