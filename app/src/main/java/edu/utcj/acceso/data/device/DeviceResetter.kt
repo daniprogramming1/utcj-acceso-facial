@@ -12,6 +12,7 @@ import edu.utcj.acceso.data.security.GuardAuthManager
 import edu.utcj.acceso.domain.qr.QrKeyStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import edu.utcj.acceso.system.QuickAccess
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -44,6 +45,7 @@ class DeviceResetter @Inject constructor(
         auth.logout()
         accounts.signOut()
         device.clear()
+        QuickAccess.removeShortcut(context)
         casetaLink.refreshInBackground()
         casetaDeactivated
     }

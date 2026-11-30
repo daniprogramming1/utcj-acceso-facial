@@ -1,4 +1,13 @@
 {
-  "indexes": [],
+  "indexes": [
+    {
+      "collectionGroup": "access_events",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "matricula", "order": "ASCENDING" },
+        { "fieldPath": "datetimeMs", "order": "DESCENDING" }
+      ]
+    }
+  ],
   "fieldOverrides": []
 }

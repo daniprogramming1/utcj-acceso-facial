@@ -166,6 +166,7 @@ class FirestoreDataSource @Inject constructor() {
         "syncKey" to syncKey,
         "casetaId" to stamp.casetaId,
         "uploadedBy" to stamp.uploaderUid,
+        "casetaNombre" to stamp.casetaName,
         "guardUid" to guardUid,
         "datetimeMs" to datetimeMs,
         "matricula" to matricula,

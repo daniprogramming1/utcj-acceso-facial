@@ -110,8 +110,10 @@ service cloud.firestore {
     }
 
     // Bitácora: solo de alta. Un reintento puede reescribir el evento desde la misma caseta.
+    // El alumno lee solo SUS eventos (historial de entradas); la consulta debe filtrar por matrícula.
     match /access_events/{syncKey} {
-      allow read: if isGuard();
+      allow read: if isGuard()
+        || (resource.data.matricula is string && ownsMatricula(resource.data.matricula));
       allow create: if stamped() && request.resource.data.syncKey == syncKey;
       allow update: if stamped() && resource.data.casetaId == request.resource.data.casetaId;
       allow delete: if false;

@@ -32,12 +32,25 @@
             android:exported="true"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:theme="@style/Theme.AccesoUTCJ.Starting"
+            android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Ajustes rápidos: «Mi código UTCJ» abre directo el reverso de la credencial. -->
+        <service
+            android:name=".system.ShowCodeTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_shortcut_code"
+            android:label="@string/tile_show_code"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
 
         <provider
             android:name="androidx.core.content.FileProvider"

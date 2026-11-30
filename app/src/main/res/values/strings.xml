@@ -23,4 +23,11 @@
     <string name="face_blink">Parpadea para confirmar presencia</string>
     <string name="face_turn_left">Gira ligeramente la cabeza a la izquierda</string>
     <string name="face_turn_right">Gira ligeramente la cabeza a la derecha</string>
+
+    <!-- Accesos directos al código de acceso (tile y atajo del launcher) -->
+    <string name="tile_show_code">Mi código UTCJ</string>
+    <string name="tile_show_code_subtitle">Abrir mi código</string>
+    <string name="tile_show_code_unavailable">Solo en el teléfono del alumno</string>
+    <string name="shortcut_show_code_short">Mi código</string>
+    <string name="shortcut_show_code_long">Mostrar mi código de acceso</string>
 </resources>

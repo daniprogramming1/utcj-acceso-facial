@@ -32,6 +32,9 @@ object BrandConfig {
     /** Contacto de soporte mostrado en «Acerca de» y en el kiosco. Confirmar con la institución. */
     const val SUPPORT_EMAIL = "soporte.acceso@utcj.edu.mx"
     const val SUPPORT_WEBSITE = "www.utcj.edu.mx"
+
+    /** API REST de WordPress del sitio oficial: fuente de «Noticias UTCJ» (solo lectura, pública). */
+    const val NEWS_API_BASE = "https://www.utcj.edu.mx/wp-json/wp/v2"
     const val SECURITY_DESK_LABEL = "Caseta de vigilancia"
 
     /** Matrículas solo numéricas (UTCJ: 8 dígitos): el registro abre el teclado numérico. */

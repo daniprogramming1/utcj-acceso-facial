@@ -12,7 +12,8 @@ import javax.inject.Singleton
  * App settings persisted in EncryptedSharedPreferences.
  *
  * ## Vigencia del QR de acceso
- * - Alumno: fija en [STUDENT_QR_VALIDITY_SEC] = 60 s. El alumno ya no la elige: la vigencia
+ * - Alumno: fija en [STUDENT_QR_VALIDITY_SEC] = 60 s y se renueva cada [STUDENT_QR_RENEW_SEC] = 40 s,
+ *   así el código que se mostró al final aún sirve 20 s más mientras lo escanean. El alumno ya no la elige: la vigencia
  *   es una decisión de seguridad (si pudiera elegir, siempre escogería la máxima).
  * - Guardia: [KEY_GUARD_MAX_QR_VALIDITY] (por defecto [DEFAULT_GUARD_MAX_QR_VALIDITY_SEC] = 5 min).
  *   Un QR que dure más que esto se rechaza. Se cambia en Configuración → «Acceso con QR».
@@ -42,6 +43,8 @@ class SettingsRepository @Inject constructor(
         val KIOSK_IDLE_OPTIONS_MS = listOf(5_000L, 10_000L, 15_000L, 30_000L)
         /** Vigencia del QR de acceso que genera el teléfono del alumno. */
         const val STUDENT_QR_VALIDITY_SEC = 60
+        /** Cada cuánto el teléfono del alumno muestra un código nuevo (antes de que venza el anterior). */
+        const val STUDENT_QR_RENEW_SEC = 40
         const val DEFAULT_GUARD_MAX_QR_VALIDITY_SEC = 300
         val GUARD_MAX_QR_VALIDITY_OPTIONS = listOf(30, 60, 120, 300)
 

@@ -25,6 +25,9 @@ import edu.utcj.acceso.ui.navigation.AccesoNavGraph
 import edu.utcj.acceso.ui.theme.AccesoUtcjTheme
 import edu.utcj.acceso.ui.theme.Motion
 import edu.utcj.acceso.util.LocalWindowSizeClass
+import android.content.Intent
+import edu.utcj.acceso.system.QuickAccess
+import edu.utcj.acceso.ui.student.ShowCodeRequest
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -47,6 +50,7 @@ class MainActivity : FragmentActivity() {
                 .start()
         }
         super.onCreate(savedInstanceState)
+        handleQuickAccess(intent)
         enableEdgeToEdge()
         setContent {
             val themeMode by settings.themeModeFlow.collectAsStateWithLifecycle()
@@ -72,5 +76,15 @@ class MainActivity : FragmentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleQuickAccess(intent)
+    }
+
+    /** Tile de Ajustes rápidos o atajo del launcher: el panel del alumno abre el reverso. */
+    private fun handleQuickAccess(intent: Intent?) {
+        if (intent?.action == QuickAccess.ACTION_SHOW_CODE) ShowCodeRequest.request()
     }
 }

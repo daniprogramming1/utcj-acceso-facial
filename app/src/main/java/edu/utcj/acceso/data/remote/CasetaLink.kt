@@ -25,7 +25,12 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /** Quién firma lo que la caseta sube: la caseta (`casetas/{casetaId}`) y la cuenta con sesión. */
-data class CasetaStamp(val casetaId: String, val uploaderUid: String)
+data class CasetaStamp(
+    val casetaId: String,
+    val uploaderUid: String,
+    /** Nombre visible de la caseta; va en cada evento para el historial del alumno. */
+    val casetaName: String? = null
+)
 
 /** En qué punto está este dispositivo dentro de la red de casetas. */
 sealed interface CasetaLinkState {
@@ -70,7 +75,7 @@ class CasetaLink @Inject constructor(
 
     /** Firma para subir datos, solo si la caseta está activa. */
     val linkedStamp: CasetaStamp?
-        get() = (_state.value as? CasetaLinkState.Linked)?.let { CasetaStamp(it.casetaId, it.uploaderUid) }
+        get() = (_state.value as? CasetaLinkState.Linked)?.let { CasetaStamp(it.casetaId, it.uploaderUid, it.casetaName) }
 
     private fun baseState(): CasetaLinkState? = when {
         !BuildConfig.FIREBASE_ENABLED -> CasetaLinkState.Disabled

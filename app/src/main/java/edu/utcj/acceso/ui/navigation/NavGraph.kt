@@ -33,7 +33,7 @@ import edu.utcj.acceso.ui.kiosk.KioskScreen
 import edu.utcj.acceso.ui.splash.SplashScreen
 import edu.utcj.acceso.ui.student.DeleteDataScreen
 import edu.utcj.acceso.ui.student.RegistrationScreen
-import edu.utcj.acceso.ui.student.StudentHomeScreen
+import edu.utcj.acceso.ui.student.StudentPanelScreen
 import edu.utcj.acceso.ui.theme.AppTheme
 import edu.utcj.acceso.ui.theme.Motion
 import kotlinx.coroutines.launch
@@ -102,10 +102,10 @@ fun AccesoNavGraph(
             )
         }
         composable(Routes.STUDENT_HOME) {
-            StudentHomeScreen(
-                onBack = { goStart() },
+            StudentPanelScreen(
                 onReRegister = { nav.navigate(Routes.STUDENT_REGISTER) },
                 onDeleteData = { mat -> nav.navigate(Routes.deleteData(mat)) },
+                onPrivacy = { nav.navigate(Routes.PRIVACY) },
                 onSignedOut = { goStart() },
                 onNeedAccess = { goRoot(Routes.STUDENT_REGISTER) }
             )

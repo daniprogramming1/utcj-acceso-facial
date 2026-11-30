@@ -14,7 +14,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         VisitorEntity::class,
         IncidentEntity::class,
         SyncQueueEntity::class,
-        EvalResultEntity::class
+        EvalResultEntity::class,
+        NewsEntity::class,
+        NoticeEntity::class
     ],
     version = AppDatabase.VERSION,
     exportSchema = false
@@ -28,9 +30,11 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun incidentDao(): IncidentDao
     abstract fun syncQueueDao(): SyncQueueDao
     abstract fun evalResultDao(): EvalResultDao
+    abstract fun newsDao(): NewsDao
+    abstract fun noticeDao(): NoticeDao
 
     companion object {
-        const val VERSION = 4
+        const val VERSION = 5
         const val NAME = "acceso_utcj.db"
 
         /**
@@ -70,6 +74,22 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
-        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+        /** v4 → v5: panel del alumno — noticias guardadas sin internet y avisos. */
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `news` (`id` INTEGER NOT NULL, `title` TEXT NOT NULL, `excerpt` TEXT NOT NULL, " +
+                        "`link` TEXT NOT NULL, `imageUrl` TEXT, `publishedAtMs` INTEGER NOT NULL, `categoryIds` TEXT NOT NULL, " +
+                        "`cachedAtMs` INTEGER NOT NULL, PRIMARY KEY(`id`))"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `notices` (`id` TEXT NOT NULL, `source` TEXT NOT NULL, `kind` TEXT NOT NULL, " +
+                        "`title` TEXT NOT NULL, `body` TEXT NOT NULL, `link` TEXT, `createdAtMs` INTEGER NOT NULL, " +
+                        "`read` INTEGER NOT NULL, PRIMARY KEY(`id`))"
+                )
+            }
+        }
+
+        val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
     }
 }

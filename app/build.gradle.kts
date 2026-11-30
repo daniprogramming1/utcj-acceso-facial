@@ -128,6 +128,10 @@ dependencies {
     implementation(libs.firebase.firestore)
     implementation(libs.firebase.auth)
 
+    // Noticias UTCJ: imágenes destacadas y notas en Custom Tabs
+    implementation(libs.coil.compose)
+    implementation(libs.androidx.browser)
+
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
     testImplementation(libs.roborazzi)

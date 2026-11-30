@@ -51,7 +51,7 @@ class SyncWorker @AssistedInject constructor(
     override suspend fun doWork(): Result {
         val stamp: CasetaStamp? = if (firestore.isEnabled) {
             when (val state = link.refresh()) {
-                is CasetaLinkState.Linked -> CasetaStamp(state.casetaId, state.uploaderUid)
+                is CasetaLinkState.Linked -> CasetaStamp(state.casetaId, state.uploaderUid, state.casetaName)
                 is CasetaLinkState.Failed -> return Result.retry()
                 // Pendiente de alta o teléfono de alumno: no hay nada que subir todavía.
                 else -> return Result.success()

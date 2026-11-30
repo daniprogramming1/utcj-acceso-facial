@@ -11,6 +11,8 @@ import edu.utcj.acceso.data.local.AccessEventDao
 import edu.utcj.acceso.data.local.AppDatabase
 import edu.utcj.acceso.data.local.EvalResultDao
 import edu.utcj.acceso.data.local.IncidentDao
+import edu.utcj.acceso.data.local.NewsDao
+import edu.utcj.acceso.data.local.NoticeDao
 import edu.utcj.acceso.data.local.StudentDao
 import edu.utcj.acceso.data.local.SyncQueueDao
 import edu.utcj.acceso.data.local.UsedNonceDao
@@ -37,4 +39,6 @@ object DatabaseModule {
     @Provides fun incidentDao(db: AppDatabase): IncidentDao = db.incidentDao()
     @Provides fun syncDao(db: AppDatabase): SyncQueueDao = db.syncQueueDao()
     @Provides fun evalDao(db: AppDatabase): EvalResultDao = db.evalResultDao()
+    @Provides fun newsDao(db: AppDatabase): NewsDao = db.newsDao()
+    @Provides fun noticeDao(db: AppDatabase): NoticeDao = db.noticeDao()
 }
