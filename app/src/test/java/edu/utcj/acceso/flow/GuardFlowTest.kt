@@ -10,9 +10,12 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.assertIsNotEnabled
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.google.mlkit.common.MlKit
@@ -25,6 +28,10 @@ import edu.utcj.acceso.data.local.AccessEventEntity
 import edu.utcj.acceso.data.local.StudentDao
 import edu.utcj.acceso.data.local.StudentEntity
 import edu.utcj.acceso.data.qr.ExternalQrInput
+import edu.utcj.acceso.data.photo.StudentPhotoRepository
+import edu.utcj.acceso.data.repository.StudentRepository
+import edu.utcj.acceso.domain.qr.QrCodec
+import edu.utcj.acceso.domain.qr.QrParseResult
 import edu.utcj.acceso.data.device.DeviceRole
 import edu.utcj.acceso.data.device.DeviceStore
 import edu.utcj.acceso.data.repository.AuthRepository
@@ -75,6 +82,8 @@ class GuardFlowTest {
     @Inject lateinit var qrInput: ExternalQrInput
     @Inject lateinit var device: DeviceStore
     @Inject lateinit var guardAuth: GuardAuthManager
+    @Inject lateinit var studentRepo: StudentRepository
+    @Inject lateinit var photos: StudentPhotoRepository
 
     private var scenario: ActivityScenario<MainActivity>? = null
 
@@ -243,8 +252,9 @@ class GuardFlowTest {
 
     /**
      * Flujo completo con dos «teléfonos»: el alumno genera su QR de registro (llave EC en
-     * software), el guardia lo escanea desde Aprobaciones y lo aprueba; luego escanea un QR de
-     * acceso firmado y ve la tarjeta del alumno con «Acceso permitido».
+     * software), el guardia lo escanea desde Aprobaciones y ve que sin foto no puede aprobar;
+     * luego escanea un QR de acceso firmado y ve la tarjeta del alumno con «Acceso permitido».
+     * Robolectric no tiene cámara: la aprobación con foto se prueba en RegistrationPhotoTest.
      */
     @Test
     fun guard_approvesRegistrationQr_thenScansAccessQr_showsStudentCard() {
@@ -266,8 +276,20 @@ class GuardFlowTest {
         qrInput.submit(registration)
         compose.waitForText("QR de registro")
         compose.waitForText("Ana López Núñez")
-        clickButton("Aprobar acceso")
-        compose.waitForText("Ana López Núñez ya puede entrar con su QR")
+        // La foto es obligatoria: sin ella «Aprobar acceso» está deshabilitado.
+        compose.onNode(hasText("Aprobar acceso") and hasClickAction()).assertIsNotEnabled()
+        clickButton("Tomar foto")
+        compose.waitForText("Foto de la credencial")
+        compose.onNodeWithContentDescription("Cancelar foto").performClick()
+        // Queda al final de la tarjeta, bajo el borde de la pantalla.
+        compose.onNode(hasText("Ahora no") and hasClickAction()).performScrollTo().performClick()
+        compose.waitForText("Coloca el QR dentro del recuadro")
+        // Lo que hace la caseta al tocar «Aprobar acceso» con la foto ya tomada.
+        val payload = (QrCodec.parse(registration) as QrParseResult.Registration).payload
+        runBlocking {
+            studentRepo.approveFromRegistration(payload, "Guardia Norte", approve = true)
+            photos.saveTaken("20249999", byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xD9.toByte()))
+        }
         val saved = runBlocking { students.getByMatricula("20249999") }
         assertNotNull(saved)
         assertEquals(StudentStatus.APPROVED, saved!!.status)

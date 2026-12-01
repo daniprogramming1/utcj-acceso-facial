@@ -5,7 +5,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import edu.utcj.acceso.ui.photo.CapturedPhoto
+import edu.utcj.acceso.ui.photo.PhotoCaptureContent
+import edu.utcj.acceso.ui.student.ConsentUpdateScreen
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -194,13 +198,30 @@ class ScreenshotTests {
 
     private val approved get() = ana.copy(status = StudentStatus.APPROVED)
 
+    /**
+     * Retrato ILUSTRADO para las capturas (nunca una foto real): fondo claro, hombros con el
+     * azul institucional, cara y cabello como formas planas.
+     */
+    private val demoPortrait: ImageBitmap by lazy {
+        val bmp = android.graphics.Bitmap.createBitmap(360, 480, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(bmp)
+        val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        c.drawColor(0xFFDCE6EE.toInt())
+        p.color = 0xFF0B2A4A.toInt(); c.drawOval(android.graphics.RectF(20f, 340f, 340f, 640f), p)
+        p.color = 0xFFC08C6A.toInt(); c.drawRect(152f, 260f, 208f, 360f, p)
+        c.drawOval(android.graphics.RectF(104f, 112f, 256f, 304f), p)
+        p.color = 0xFF2A1C15.toInt(); c.drawArc(android.graphics.RectF(96f, 90f, 264f, 262f), 180f, 180f, true, p)
+        bmp.asImageBitmap()
+    }
+
     /** Panel del alumno: credencial con la barra inferior (cara inicial = [face]). */
     @Composable
     private fun CredentialBody(
         status: StudentStatus,
         face: CredentialFace,
         secondsToRenew: Int = 28,
-        nowMs: Long = TestTime.at(2026, 10, 8, 7, 42)
+        nowMs: Long = TestTime.at(2026, 10, 8, 7, 42),
+        photo: ImageBitmap? = null
     ) {
         StudentPanelScaffold(StudentSection.CREDENTIAL, unreadNotices = 2, onSection = {}) { _, padding ->
             CredentialContent(
@@ -213,13 +234,18 @@ class ScreenshotTests {
                 nowMs = nowMs,
                 contentPadding = padding,
                 onFaceChange = {}, onReRegister = {},
-                pagerState = rememberPagerState(initialPage = face.ordinal) { CredentialFace.entries.size }
+                pagerState = rememberPagerState(initialPage = face.ordinal) { CredentialFace.entries.size },
+                photo = photo
             )
         }
     }
 
     @Test
-    fun s04_studentCredentialFront() = shot("04-alumno-credencial") { CredentialBody(StudentStatus.APPROVED, CredentialFace.FRONT) }
+    fun s04_studentCredentialFront() = shot("04-alumno-credencial") { CredentialBody(StudentStatus.APPROVED, CredentialFace.FRONT, photo = demoPortrait) }
+
+    /** Aprobado pero aún sin foto (alumnos aprobados antes de la fase 4): iniciales. */
+    @Test
+    fun s04f_studentCredentialNoPhoto() = shot("04f-alumno-credencial-sin-foto") { CredentialBody(StudentStatus.APPROVED, CredentialFace.FRONT) }
 
     /** Reverso a las 7:42 (amanecer en Juárez): código vigente, faltan 28 s para renovarse. */
     @Test
@@ -302,7 +328,7 @@ class ScreenshotTests {
                 history = HistoryUi.Ready(HistoryResult.Loaded(demoHistory)),
                 clockOffsetMs = -34_000L,
                 cloud = StudentCloudState.Linked("al20231045@utcj.edu.mx", CloudPass.Decided(StudentStatus.APPROVED, "Ian", TestTime.at(2026, 9, 1, 9), keyMatches = true)),
-                cloudSigningIn = false, cloudError = null, versionName = "1.3.0", contentPadding = padding,
+                cloudSigningIn = false, cloudError = null, versionName = "1.3.0", contentPadding = padding, photo = demoPortrait,
                 onCloudSignIn = {}, onRefreshHistory = {}, onPrivacy = {}, onReRegister = {},
                 onDeleteData = {}, onSignOut = {}, onResetDevice = {}
             )
@@ -470,8 +496,27 @@ class ScreenshotTests {
     fun s13_guardScanner() = shot("13-guardia-escaner", content = scan(ScanUi()))
 
     @Test
+    fun s20_guardTakePhoto() = shot("20-guardia-tomar-foto") {
+        PhotoCaptureContent(
+            studentName = "Jorge Alberto Núñez", review = null, busy = false, error = null,
+            onShutter = {}, onRetake = {}, onUse = {}, onCancel = {}, camera = { CameraPlaceholder() }
+        )
+    }
+
+    @Test
+    fun s20b_guardReviewPhoto() = shot("20b-guardia-revisar-foto") {
+        PhotoCaptureContent(
+            studentName = "Jorge Alberto Núñez", review = demoPortrait, busy = false, error = null,
+            onShutter = {}, onRetake = {}, onUse = {}, onCancel = {}, camera = { CameraPlaceholder() }
+        )
+    }
+
+    @Test
+    fun s21_studentConsentUpdate() = shot("21-alumno-aviso-actualizado") { ConsentUpdateScreen(onAccept = {}, onDeleteData = {}) }
+
+    @Test
     fun s14_guardScanAllowed() = shot("14-guardia-acceso-permitido", content = scan(
-        ScanUi(result = PanelScanResult.Access(allowedCard, undoSecondsLeft = 4))
+        ScanUi(result = PanelScanResult.Access(allowedCard, undoSecondsLeft = 4, photo = demoPortrait))
     ))
 
     @Test
@@ -490,18 +535,22 @@ class ScreenshotTests {
     ))
 
     @Test
-    fun s16_guardApproveRegistration() = shot("16-guardia-aprobar-registro", content = scan(
-        ScanUi(
-            result = PanelScanResult.Registration(
-                payload = RegistrationPayload(
-                    "20241203", "Jorge Alberto Núñez", "Manufactura · 2B", "jorge.nunez@utcj.edu.mx",
-                    "2.0.0", ByteArray(91), TestTime.at(2026, 10, 8, 7, 30)
-                ),
-                kind = PanelScanResult.Registration.Kind.READY,
-                previousStatus = StudentStatus.ACTIVO
-            )
-        )
+    fun s16_guardApproveRegistration() = shot("16-guardia-aprobar-registro", content = scan(ScanUi(result = jorgeRegistration)))
+
+    /** Con la foto ya tomada se habilita «Aprobar acceso». */
+    @Test
+    fun s16b_guardApproveWithPhoto() = shot("16b-guardia-aprobar-con-foto", content = scan(
+        ScanUi(result = jorgeRegistration, registrationPhoto = CapturedPhoto(demoPortrait, ByteArray(0)))
     ))
+
+    private val jorgeRegistration = PanelScanResult.Registration(
+        payload = RegistrationPayload(
+            "20241203", "Jorge Alberto Núñez", "Manufactura · 2B", "jorge.nunez@utcj.edu.mx",
+            "3.0.0", ByteArray(91), TestTime.at(2026, 10, 8, 7, 30)
+        ),
+        kind = PanelScanResult.Registration.Kind.READY,
+        previousStatus = StudentStatus.ACTIVO
+    )
 
     @Composable
     private fun AdminFrame(section: AdminSection, size: AppWindowSize, body: @Composable () -> Unit) {

@@ -66,7 +66,8 @@ class QrAccessServiceTest {
         val device = DeviceStore(prefs)
         val guardAuth = AuthRepository(GuardAuthManager(prefs), CasetaLink(device, AccountRepository(ctx)))
         val outbox = CasetaOutbox(ctx, SyncQueue(db.syncQueueDao()), device)
-        students = StudentRepository(db.studentDao(), StudentStatusCsvDataSource(ctx), outbox)
+        val photos = edu.utcj.acceso.data.photo.StudentPhotoRepository(ctx, outbox, edu.utcj.acceso.data.remote.FirestoreDataSource())
+        students = StudentRepository(db.studentDao(), StudentStatusCsvDataSource(ctx), outbox, photos)
         service = QrAccessService(students, db.usedNonceDao(), settings, AccessLogRepository(db.accessEventDao(), SyncQueue(db.syncQueueDao()), ctx, guardAuth))
     }
 
