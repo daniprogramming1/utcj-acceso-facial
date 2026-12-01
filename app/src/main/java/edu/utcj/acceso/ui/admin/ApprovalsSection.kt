@@ -16,8 +16,8 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AddAPhoto
 import androidx.compose.material.icons.rounded.Block
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.VerifiedUser
@@ -39,6 +39,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import edu.utcj.acceso.data.photo.StudentPhotoRepository
 import edu.utcj.acceso.data.repository.AuthRepository
 import edu.utcj.acceso.data.repository.StudentRepository
 import edu.utcj.acceso.domain.model.Student
@@ -52,6 +53,7 @@ import edu.utcj.acceso.ui.components.SkeletonList
 import edu.utcj.acceso.ui.components.StatusPill
 import edu.utcj.acceso.ui.components.SuccessIllustration
 import edu.utcj.acceso.ui.components.Tone
+import edu.utcj.acceso.ui.photo.PhotoCaptureDialog
 import edu.utcj.acceso.ui.theme.Spacing
 import edu.utcj.acceso.util.TimeUtil
 import kotlinx.coroutines.flow.SharingStarted
@@ -69,13 +71,18 @@ data class ApprovalsUi(
 @HiltViewModel
 class ApprovalsViewModel @Inject constructor(
     private val students: StudentRepository,
-    private val auth: AuthRepository
+    private val auth: AuthRepository,
+    private val photos: StudentPhotoRepository
 ) : ViewModel() {
     val ui: StateFlow<ApprovalsUi> = students.observePending().map { p ->
         ApprovalsUi(false, p.sortedBy { it.createdAtMs })
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ApprovalsUi())
 
-    fun approve(m: String) = viewModelScope.launch { students.approve(m, auth.currentGuardName()) }
+    /** Aprobar exige la foto que el guardia acaba de tomar. */
+    fun approve(m: String, jpeg: ByteArray) = viewModelScope.launch {
+        photos.saveTaken(m, jpeg)
+        students.approve(m, auth.currentGuardName())
+    }
     fun reject(m: String) = viewModelScope.launch { students.reject(m, auth.currentGuardName()) }
 }
 
@@ -85,13 +92,25 @@ fun ApprovalsSection(vm: ApprovalsViewModel = hiltViewModel()) {
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val actions = LocalAdminActions.current
+    var photoFor by remember { mutableStateOf<Student?>(null) }
     ApprovalsContent(
         ui = ui,
         snackbar = snackbar,
         onScan = { actions.onNavigate(AdminSection.SCAN) },
-        onApprove = { vm.approve(it.matricula); scope.launch { snackbar.showSnackbar("${it.nombre} ya puede entrar") } },
+        onApprove = { photoFor = it },
         onReject = { vm.reject(it.matricula); scope.launch { snackbar.showSnackbar("Registro rechazado") } }
     )
+    photoFor?.let { s ->
+        PhotoCaptureDialog(
+            studentName = s.nombre,
+            onUse = { photo ->
+                photoFor = null
+                vm.approve(s.matricula, photo.jpeg)
+                scope.launch { snackbar.showSnackbar("${s.nombre} ya puede entrar") }
+            },
+            onDismiss = { photoFor = null }
+        )
+    }
 }
 
 @Composable
@@ -154,10 +173,15 @@ fun ApprovalsContent(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        Text(
+                            "Al aprobar tomarás su foto: revisa antes su credencial física.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                         Spacer(Modifier.height(Spacing.md))
                         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                             SecondaryButton("Rechazar", { toReject = s }, Modifier.weight(1f), icon = Icons.Rounded.Block)
-                            PrimaryButton("Aprobar", { onApprove(s) }, Modifier.weight(1f), icon = Icons.Rounded.Check)
+                            PrimaryButton("Aprobar", { onApprove(s) }, Modifier.weight(1f), icon = Icons.Rounded.AddAPhoto)
                         }
                     }
                 }

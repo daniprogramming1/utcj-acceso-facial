@@ -2,6 +2,7 @@ package edu.utcj.acceso.data.remote
 
 import android.util.Log
 import com.google.firebase.Timestamp
+import com.google.firebase.firestore.Blob
 import com.google.firebase.firestore.DocumentChange
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
@@ -20,6 +21,13 @@ import java.util.Date
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/** Foto de credencial en la nube: la foto, una lápida (se borró) o nada todavía. */
+sealed interface RemotePhoto {
+    data class Found(val jpeg: ByteArray, val updatedAtMs: Long) : RemotePhoto
+    data class Deleted(val updatedAtMs: Long) : RemotePhoto
+    data object Missing : RemotePhoto
+}
+
 /** Un alumno que llegó de la nube y la hora del servidor en que se escribió (cursor de lectura). */
 data class RemoteStudentChange(val student: RemoteStudent, val serverUpdatedAtMs: Long)
 
@@ -30,6 +38,7 @@ data class RemoteStudentChange(val student: RemoteStudent, val serverUpdatedAtMs
  * Colecciones (ver `firestore.rules` en la raíz):
  * - `access_events/{syncKey}` — bitácora; `syncKey` como ID ⇒ reintentos idempotentes.
  * - `students/{matricula}` — alumnos compartidos entre casetas; gana el `updatedAtMs` mayor.
+ * - `fotos/{matricula}` — foto de credencial (JPEG ~50 KB en un Blob); la toma el guardia.
  * - `visitors/{casetaId}_{idLocal}`, `incidents/{casetaId}_{idLocal}` — copia central por caseta.
  *
  * Toda escritura lleva `casetaId` (la caseta), `uploadedBy` (la cuenta que sube) y `serverUpdatedAt` (hora del servidor),
@@ -44,6 +53,8 @@ class FirestoreDataSource @Inject constructor() {
         const val COLLECTION_STUDENTS = "students"
         const val COLLECTION_VISITORS = "visitors"
         const val COLLECTION_INCIDENTS = "incidents"
+        const val COLLECTION_PHOTOS = "fotos"
+        private const val F_JPEG = "jpeg"
         const val F_SERVER_UPDATED_AT = "serverUpdatedAt"
     }
 
@@ -69,11 +80,47 @@ class FirestoreDataSource @Inject constructor() {
      * Si la nube ya tiene algo más reciente no escribe: el listener lo traerá a Room.
      */
     suspend fun uploadStudent(entity: StudentEntity, stamp: CasetaStamp): Boolean =
-        writeIfNewer(entity.matricula, entity.updatedAtMs, StudentRemoteMapper.toMap(entity, stamp))
+        writeIfNewer(COLLECTION_STUDENTS, entity.matricula, entity.updatedAtMs, StudentRemoteMapper.toMap(entity, stamp))
 
     /** Borra los datos personales de la nube dejando solo una lápida con matrícula y hora. */
     suspend fun uploadStudentTombstone(matricula: String, deletedAtMs: Long, stamp: CasetaStamp): Boolean =
-        writeIfNewer(matricula, deletedAtMs, StudentRemoteMapper.tombstone(matricula, deletedAtMs, stamp))
+        writeIfNewer(COLLECTION_STUDENTS, matricula, deletedAtMs, StudentRemoteMapper.tombstone(matricula, deletedAtMs, stamp))
+
+    /** Sube la foto de credencial si es más nueva que la de la nube. */
+    suspend fun uploadPhoto(matricula: String, jpeg: ByteArray, updatedAtMs: Long, stamp: CasetaStamp): Boolean =
+        writeIfNewer(COLLECTION_PHOTOS, matricula, updatedAtMs, photoMap(matricula, updatedAtMs, stamp, deleted = false) + (F_JPEG to Blob.fromBytes(jpeg)))
+
+    /** Borra la foto de la nube dejando una lápida (sin imagen). */
+    suspend fun uploadPhotoTombstone(matricula: String, deletedAtMs: Long, stamp: CasetaStamp): Boolean =
+        writeIfNewer(COLLECTION_PHOTOS, matricula, deletedAtMs, photoMap(matricula, deletedAtMs, stamp, deleted = true))
+
+    private fun photoMap(matricula: String, updatedAtMs: Long, stamp: CasetaStamp, deleted: Boolean): Map<String, Any?> = mapOf(
+        StudentRemoteMapper.F_MATRICULA to matricula,
+        StudentRemoteMapper.F_DELETED to deleted,
+        StudentRemoteMapper.F_UPDATED_AT to updatedAtMs,
+        StudentRemoteMapper.F_CASETA_ID to stamp.casetaId,
+        StudentRemoteMapper.F_UPLOADED_BY to stamp.uploaderUid
+    )
+
+    /**
+     * Foto de [matricula] (guardia activo o el propio alumno). `null` si no se pudo leer
+     * (sin red, sin permiso): quien llama conserva lo que ya tenía.
+     */
+    suspend fun downloadPhoto(matricula: String): RemotePhoto? {
+        if (!isEnabled) return null
+        return try {
+            val doc = db.collection(COLLECTION_PHOTOS).document(matricula).get().await()
+            val updatedAt = doc.getLong(StudentRemoteMapper.F_UPDATED_AT)
+            when {
+                !doc.exists() || updatedAt == null -> RemotePhoto.Missing
+                doc.getBoolean(StudentRemoteMapper.F_DELETED) == true -> RemotePhoto.Deleted(updatedAt)
+                else -> doc.getBlob(F_JPEG)?.toBytes()?.let { RemotePhoto.Found(it, updatedAt) } ?: RemotePhoto.Missing
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "No se pudo leer la foto de $matricula", e)
+            null
+        }
+    }
 
     suspend fun uploadVisitor(v: VisitorEntity, stamp: CasetaStamp): Boolean = write("visitante ${v.id}") {
         db.collection(COLLECTION_VISITORS).document("${stamp.casetaId}_${v.id}").set(
@@ -142,9 +189,9 @@ class FirestoreDataSource @Inject constructor() {
         return RemoteStudentChange(student, serverTs.toDate().time)
     }
 
-    private suspend fun writeIfNewer(matricula: String, updatedAtMs: Long, data: Map<String, Any?>): Boolean =
-        write("alumno $matricula") {
-            val ref = db.collection(COLLECTION_STUDENTS).document(matricula)
+    private suspend fun writeIfNewer(collection: String, matricula: String, updatedAtMs: Long, data: Map<String, Any?>): Boolean =
+        write("$collection/$matricula") {
+            val ref = db.collection(collection).document(matricula)
             db.runTransaction { tx ->
                 val remoteUpdatedAt = tx.get(ref).getLong(StudentRemoteMapper.F_UPDATED_AT) ?: Long.MIN_VALUE
                 val isNewer = updatedAtMs > remoteUpdatedAt

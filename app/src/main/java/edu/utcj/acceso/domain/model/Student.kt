@@ -2,7 +2,8 @@ package edu.utcj.acceso.domain.model
 
 /**
  * Alumno registrado para acceso con QR firmado.
- * Solo datos personales: no se guardan fotos ni datos biométricos.
+ * Datos personales del alumno. La foto de credencial vive aparte (StudentPhotoRepository);
+ * no se guardan datos biométricos.
  */
 data class Student(
     val matricula: String,

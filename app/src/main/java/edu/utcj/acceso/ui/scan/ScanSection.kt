@@ -25,7 +25,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,6 +43,7 @@ import edu.utcj.acceso.ui.components.QrScannerCamera
 import edu.utcj.acceso.ui.components.ScanFrameOverlay
 import edu.utcj.acceso.ui.components.Tone
 import edu.utcj.acceso.ui.components.rememberScanFeedback
+import edu.utcj.acceso.ui.photo.PhotoCaptureDialog
 import edu.utcj.acceso.ui.theme.AppTheme
 import edu.utcj.acceso.ui.theme.Spacing
 
@@ -64,22 +67,33 @@ fun ScanSection(vm: ScanViewModel = hiltViewModel()) {
         vm.setActive(true)
         onDispose { vm.setActive(false) }
     }
+    var takingPhoto by remember { mutableStateOf(false) }
     ScanContent(
         ui = ui,
         snackbar = snackbar,
         onRegisterEntry = vm::registerEntry,
         onDeny = vm::denyEntry,
+        onTakePhoto = { takingPhoto = true },
         onApprove = vm::approveRegistration,
         onReject = vm::rejectRegistration,
         onDismiss = vm::dismiss,
         onManualEntry = { actions.onManualEntry(it) },
         cameraContent = {
             CameraPermissionGate(onDark = true) {
+                // Mientras se toma la foto la cámara es de la captura; al volver se reabre el escáner.
                 // Sigue leyendo durante la ventana de «No permitir»: el siguiente alumno no espera.
-                QrScannerCamera(paused = !ui.acceptsScans, onCode = vm::onCode)
+                if (!takingPhoto) QrScannerCamera(paused = !ui.acceptsScans, onCode = vm::onCode)
             }
         }
     )
+    val registrationName = (ui.result as? PanelScanResult.Registration)?.payload?.nombre
+    if (takingPhoto && registrationName != null) {
+        PhotoCaptureDialog(
+            studentName = registrationName,
+            onUse = { vm.setRegistrationPhoto(it); takingPhoto = false },
+            onDismiss = { takingPhoto = false }
+        )
+    }
 }
 
 @Composable
@@ -92,6 +106,7 @@ fun ScanContent(
     onReject: () -> Unit,
     onDismiss: () -> Unit,
     onManualEntry: ((String) -> Unit)?,
+    onTakePhoto: () -> Unit = {},
     cameraContent: @Composable () -> Unit
 ) {
     SectionScaffold(title = "Escanear QR", subtitle = "Acceso y registro de alumnos", snackbarHostState = snackbar) { padding ->
@@ -99,7 +114,7 @@ fun ScanContent(
             val wide = maxWidth >= 720.dp
             val camera: @Composable (Modifier) -> Unit = { m -> ScannerViewport(ui, cameraContent, m) }
             val panel: @Composable (Modifier) -> Unit = { m ->
-                ResultPanel(ui, onRegisterEntry, onDeny, onApprove, onReject, onDismiss, onManualEntry, m)
+                ResultPanel(ui, onRegisterEntry, onDeny, onTakePhoto, onApprove, onReject, onDismiss, onManualEntry, m)
             }
             if (wide) {
                 Row(Modifier.fillMaxSize().padding(Spacing.lg), horizontalArrangement = Arrangement.spacedBy(Spacing.lg)) {
@@ -163,6 +178,7 @@ private fun ResultPanel(
     ui: ScanUi,
     onRegisterEntry: () -> Unit,
     onDeny: () -> Unit,
+    onTakePhoto: () -> Unit,
     onApprove: () -> Unit,
     onReject: () -> Unit,
     onDismiss: () -> Unit,
@@ -184,11 +200,14 @@ private fun ResultPanel(
                     onRegisterEntry = onRegisterEntry,
                     onDeny = onDeny,
                     onScanAnother = onDismiss,
-                    onManualEntry = onManualEntry
+                    onManualEntry = onManualEntry,
+                    photo = r.photo
                 )
                 is PanelScanResult.Registration -> RegistrationReviewCard(
                     result = r,
                     working = ui.working,
+                    photo = ui.registrationPhoto?.preview,
+                    onTakePhoto = onTakePhoto,
                     onApprove = onApprove,
                     onReject = onReject,
                     onClose = onDismiss

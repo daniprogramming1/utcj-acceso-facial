@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AddAPhoto
 import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.CalendarMonth
@@ -37,18 +38,21 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import edu.utcj.acceso.data.photo.StudentPhotoRepository
 import edu.utcj.acceso.data.repository.AuthRepository
 import edu.utcj.acceso.data.repository.StudentRepository
 import edu.utcj.acceso.domain.model.Student
@@ -58,6 +62,9 @@ import edu.utcj.acceso.ui.components.AppSearchField
 import edu.utcj.acceso.ui.components.ConfirmDialog
 import edu.utcj.acceso.ui.components.DangerButton
 import edu.utcj.acceso.ui.components.DetailRow
+import edu.utcj.acceso.ui.components.TonalButton
+import edu.utcj.acceso.ui.photo.CredentialPhoto
+import edu.utcj.acceso.ui.photo.PhotoCaptureDialog
 import edu.utcj.acceso.ui.components.EmptyState
 import edu.utcj.acceso.ui.components.IconBadge
 import edu.utcj.acceso.ui.components.InitialsAvatar
@@ -109,33 +116,48 @@ data class StudentsUi(
     val query: String = "",
     val filter: StudentFilter = StudentFilter.ALL,
     val students: List<Student> = emptyList(),
-    val counts: Map<StudentFilter, Int> = emptyMap()
+    val counts: Map<StudentFilter, Int> = emptyMap(),
+    /** Cambia cuando cambia alguna foto: el detalle la vuelve a leer. */
+    val photoVersion: Int = 0
 )
 
 @HiltViewModel
 class StudentsViewModel @Inject constructor(
     private val repo: StudentRepository,
-    private val auth: AuthRepository
+    private val auth: AuthRepository,
+    private val photos: StudentPhotoRepository
 ) : ViewModel() {
     private val query = MutableStateFlow("")
     private val filter = MutableStateFlow(StudentFilter.ALL)
 
-    val ui: StateFlow<StudentsUi> = combine(repo.observeAll(), query, filter) { all, q, f ->
+    val ui: StateFlow<StudentsUi> = combine(repo.observeAll(), query, filter, photos.changes) { all, q, f, pv ->
         StudentsUi(
             loading = false,
             query = q,
             filter = f,
             students = filterStudents(all, q, f),
-            counts = StudentFilter.entries.associateWith { sf -> all.count { sf.matches(it.status) } }
+            counts = StudentFilter.entries.associateWith { sf -> all.count { sf.matches(it.status) } },
+            photoVersion = pv
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), StudentsUi())
 
     fun setQuery(q: String) { query.value = q }
     fun setFilter(f: StudentFilter) { filter.value = f }
-    fun approve(m: String) = viewModelScope.launch { repo.approve(m, auth.currentGuardName()) }
+    /** Aprobar desde aquí también exige la foto recién tomada. */
+    fun approve(m: String, jpeg: ByteArray) = viewModelScope.launch {
+        photos.saveTaken(m, jpeg)
+        repo.approve(m, auth.currentGuardName())
+    }
+    fun savePhoto(m: String, jpeg: ByteArray) = viewModelScope.launch { photos.saveTaken(m, jpeg) }
     fun reject(m: String) = viewModelScope.launch { repo.reject(m, auth.currentGuardName()) }
     fun delete(m: String) = viewModelScope.launch { repo.deleteStudentData(m) }
+
+    /** La de esta caseta o, si hay red, la que tomó otra. */
+    suspend fun photo(m: String): ImageBitmap? = photos.bitmap(m) ?: photos.refresh(m)
 }
+
+/** Foto pendiente de tomar en Alumnos; [approveAfter] = se toma para aprobar. */
+private data class PhotoRequest(val student: Student, val approveAfter: Boolean)
 
 @Composable
 fun StudentsSection(vm: StudentsViewModel = hiltViewModel()) {
@@ -143,16 +165,31 @@ fun StudentsSection(vm: StudentsViewModel = hiltViewModel()) {
     val actions = LocalAdminActions.current
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    var photoRequest by remember { mutableStateOf<PhotoRequest?>(null) }
     StudentsContent(
         ui = ui,
         snackbar = snackbar,
         onQuery = vm::setQuery,
         onFilter = vm::setFilter,
-        onApprove = { vm.approve(it.matricula); scope.launch { snackbar.showSnackbar("${it.nombre} aprobado") } },
+        loadPhoto = vm::photo,
+        onTakePhoto = { photoRequest = PhotoRequest(it, approveAfter = false) },
+        onApprove = { photoRequest = PhotoRequest(it, approveAfter = true) },
         onReject = { vm.reject(it.matricula); scope.launch { snackbar.showSnackbar("Registro de ${it.nombre} rechazado") } },
         onDelete = { vm.delete(it.matricula); scope.launch { snackbar.showSnackbar("Datos de ${it.nombre} eliminados") } },
         onManualEntry = { actions.onManualEntry(it.matricula) }
     )
+    photoRequest?.let { req ->
+        val s = req.student
+        PhotoCaptureDialog(
+            studentName = s.nombre,
+            onUse = { photo ->
+                photoRequest = null
+                if (req.approveAfter) vm.approve(s.matricula, photo.jpeg) else vm.savePhoto(s.matricula, photo.jpeg)
+                scope.launch { snackbar.showSnackbar(if (req.approveAfter) "${s.nombre} aprobado" else "Foto de ${s.nombre} guardada") }
+            },
+            onDismiss = { photoRequest = null }
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -165,7 +202,9 @@ fun StudentsContent(
     onApprove: (Student) -> Unit,
     onReject: (Student) -> Unit,
     onDelete: (Student) -> Unit,
-    onManualEntry: (Student) -> Unit
+    onManualEntry: (Student) -> Unit,
+    loadPhoto: suspend (String) -> ImageBitmap? = { null },
+    onTakePhoto: (Student) -> Unit = {}
 ) {
     var selected by remember { mutableStateOf<Student?>(null) }
     SectionScaffold(
@@ -218,8 +257,11 @@ fun StudentsContent(
     }
 
     selected?.let { s ->
+        val photo by produceState<ImageBitmap?>(null, s.matricula, ui.photoVersion) { value = loadPhoto(s.matricula) }
         StudentDetailSheet(
             student = s,
+            photo = photo,
+            onTakePhoto = { onTakePhoto(s); selected = null },
             onDismiss = { selected = null },
             onApprove = { onApprove(s); selected = null },
             onReject = { onReject(s); selected = null },
@@ -253,6 +295,8 @@ fun <T> FilterRow(options: List<T>, selected: T, label: (T) -> String, onSelect:
 @Composable
 private fun StudentDetailSheet(
     student: Student,
+    photo: ImageBitmap?,
+    onTakePhoto: () -> Unit,
     onDismiss: () -> Unit,
     onApprove: () -> Unit,
     onReject: () -> Unit,
@@ -262,10 +306,11 @@ private fun StudentDetailSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var confirmDelete by remember { mutableStateOf(false) }
     var confirmReject by remember { mutableStateOf(false) }
+    var confirmPhoto by remember { mutableStateOf(false) }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(Modifier.padding(horizontal = Spacing.xl).navigationBarsPadding().padding(bottom = Spacing.xl)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                InitialsAvatar(student.nombre, size = 56.dp)
+                CredentialPhoto(photo, student.nombre, Modifier.width(72.dp)) { InitialsAvatar(student.nombre, size = 56.dp) }
                 Spacer(Modifier.width(Spacing.lg))
                 Column(Modifier.weight(1f)) {
                     Text(student.nombre, style = MaterialTheme.typography.titleLarge)
@@ -296,6 +341,8 @@ private fun StudentDetailSheet(
                 }
                 Spacer(Modifier.height(Spacing.md))
             }
+            TonalButton(if (photo == null) "Tomar foto" else "Cambiar foto", { confirmPhoto = true }, Modifier.fillMaxWidth(), icon = Icons.Rounded.AddAPhoto)
+            Spacer(Modifier.height(Spacing.md))
             SecondaryButton("Registrar entrada manual", onManualEntry, Modifier.fillMaxWidth(), icon = Icons.Rounded.PersonAddAlt1)
             Spacer(Modifier.height(Spacing.md))
             DangerButton("Eliminar datos del alumno", { confirmDelete = true }, Modifier.fillMaxWidth(), icon = Icons.Rounded.DeleteForever)
@@ -304,12 +351,22 @@ private fun StudentDetailSheet(
     if (confirmDelete) {
         ConfirmDialog(
             title = "¿Eliminar datos de ${student.nombre}?",
-            message = "Se borrarán su registro y su llave pública: sus QR dejarán de funcionar y tendrá que registrarse de nuevo. La bitácora se conserva.",
+            message = "Se borrarán su registro, su foto y su llave pública: sus QR dejarán de funcionar y tendrá que registrarse de nuevo. La bitácora se conserva.",
             confirmText = "Eliminar",
             destructive = true,
             icon = Icons.Rounded.DeleteForever,
             onDismiss = { confirmDelete = false },
             onConfirm = { confirmDelete = false; onDelete() }
+        )
+    }
+    if (confirmPhoto) {
+        ConfirmDialog(
+            title = "¿${student.nombre} está aquí?",
+            message = "Toma la foto solo con el alumno enfrente y después de revisar su credencial física. Reemplaza la que tenga y la verá en su credencial.",
+            confirmText = "Abrir cámara",
+            icon = Icons.Rounded.AddAPhoto,
+            onDismiss = { confirmPhoto = false },
+            onConfirm = { confirmPhoto = false; onTakePhoto() }
         )
     }
     if (confirmReject) {

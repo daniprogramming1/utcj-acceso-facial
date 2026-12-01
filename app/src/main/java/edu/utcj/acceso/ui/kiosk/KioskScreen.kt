@@ -327,7 +327,7 @@ private fun KioskHelp(onCallGuard: () -> Unit) {
             Icon(Icons.Rounded.Lock, contentDescription = null, tint = BrandConfig.palette.primaryLight, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(Spacing.sm))
             Text(
-                "Sin fotos ni biometría · QR firmado de un solo uso",
+                "Sin reconocimiento facial · QR firmado de un solo uso",
                 style = MaterialTheme.typography.bodySmall,
                 color = KioskColors.textSecondary
             )

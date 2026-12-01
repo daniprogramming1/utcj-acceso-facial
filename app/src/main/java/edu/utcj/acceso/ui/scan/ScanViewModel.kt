@@ -1,8 +1,10 @@
 package edu.utcj.acceso.ui.scan
 
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import edu.utcj.acceso.data.photo.StudentPhotoRepository
 import edu.utcj.acceso.data.qr.ExternalQrInput
 import edu.utcj.acceso.data.qr.QrAccessService
 import edu.utcj.acceso.data.qr.ScanDebouncer
@@ -15,6 +17,7 @@ import edu.utcj.acceso.domain.model.StudentStatus
 import edu.utcj.acceso.domain.qr.DenialReason
 import edu.utcj.acceso.domain.qr.RegistrationCheck
 import edu.utcj.acceso.domain.qr.RegistrationPayload
+import edu.utcj.acceso.ui.photo.CapturedPhoto
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -34,7 +37,7 @@ sealed class PanelScanResult {
      * llegar a cero; mientras tanto el guardia puede tocar «No permitir» (o «Registrar entrada»
      * para confirmarlo ya).
      */
-    data class Access(val card: ScanCardModel, val undoSecondsLeft: Int? = null) : PanelScanResult()
+    data class Access(val card: ScanCardModel, val undoSecondsLeft: Int? = null, val photo: ImageBitmap? = null) : PanelScanResult()
 
     /** QR de registro de un alumno. */
     data class Registration(
@@ -50,7 +53,9 @@ sealed class PanelScanResult {
 data class ScanUi(
     val result: PanelScanResult? = null,
     val busy: Boolean = false,
-    val working: Boolean = false
+    val working: Boolean = false,
+    /** Foto que tomó el guardia para el QR de registro en pantalla (obligatoria para aprobar). */
+    val registrationPhoto: CapturedPhoto? = null
 )
 
 /**
@@ -69,6 +74,7 @@ class ScanViewModel @Inject constructor(
     private val external: ExternalQrInput,
     private val students: StudentRepository,
     private val auth: AuthRepository,
+    private val photos: StudentPhotoRepository,
     settings: SettingsRepository
 ) : ViewModel() {
     companion object {
@@ -131,9 +137,29 @@ class ScanViewModel @Inject constructor(
                 android.util.Log.w("ScanViewModel", "Fallo al procesar el código", e)
                 PanelScanResult.Access(ScanCardModel.denied(DenialReason.INVALID_QR, now))
             }
-            _ui.update { it.copy(busy = false, result = result) }
+            _ui.update { it.copy(busy = false, result = result, registrationPhoto = null) }
             if (pendingAccess != null) startUndoWindow()
+            (result as? PanelScanResult.Access)?.card?.takeIf { it.known }?.let(::loadPhoto)
         }
+    }
+
+    /** Foto para comparar la cara: primero la de esta caseta y luego, si hay red, la más nueva. */
+    private fun loadPhoto(card: ScanCardModel) {
+        viewModelScope.launch {
+            photos.bitmap(card.matricula)?.let { showPhoto(card, it) }
+            photos.refresh(card.matricula)?.let { showPhoto(card, it) }
+        }
+    }
+
+    private fun showPhoto(card: ScanCardModel, photo: ImageBitmap) = _ui.update { s ->
+        val r = s.result as? PanelScanResult.Access
+        if (r?.card == card) s.copy(result = r.copy(photo = photo)) else s
+    }
+
+    /** El guardia tomó (o descartó, con `null`) la foto del alumno que se está registrando. */
+    fun setRegistrationPhoto(photo: CapturedPhoto?) {
+        if (pendingRegistration == null) return
+        _ui.update { it.copy(registrationPhoto = photo) }
     }
 
     /** Cuenta regresiva de la ventana para deshacer; al terminar, la entrada se registra sola. */
@@ -194,9 +220,14 @@ class ScanViewModel @Inject constructor(
 
     private fun decideRegistration(approve: Boolean) {
         val p = pendingRegistration ?: return
+        val photo = _ui.value.registrationPhoto
+        // Sin foto no hay aprobación: el botón está deshabilitado, esto es la red de seguridad.
+        if (approve && photo == null) return
         pendingRegistration = null
         _ui.update { it.copy(working = true) }
         viewModelScope.launch {
+            // La foto se encola antes que la aprobación: cuando el alumno se entera, ya está en la nube.
+            if (approve && photo != null) photos.saveTaken(p.matricula, photo.jpeg)
             students.approveFromRegistration(p, guard, approve)
             _messages.tryEmit(if (approve) "${p.nombre} ya puede entrar con su QR" else "Registro de ${p.nombre} rechazado")
             _ui.update { ScanUi() }

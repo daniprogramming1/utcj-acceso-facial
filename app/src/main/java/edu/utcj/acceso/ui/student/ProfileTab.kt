@@ -31,6 +31,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import edu.utcj.acceso.ui.photo.CredentialPhoto
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import edu.utcj.acceso.data.remote.HistoryEntry
@@ -73,6 +75,7 @@ fun ProfileContent(
     cloudError: String?,
     versionName: String,
     contentPadding: PaddingValues,
+    photo: ImageBitmap? = null,
     onCloudSignIn: () -> Unit,
     onRefreshHistory: () -> Unit,
     onPrivacy: () -> Unit,
@@ -94,7 +97,7 @@ fun ProfileContent(
             verticalArrangement = Arrangement.spacedBy(Spacing.lg)
         ) {
             val column = Modifier.fillMaxWidth().widthIn(max = 640.dp)
-            ProfileHeader(matricula, student, status, column)
+            ProfileHeader(matricula, student, status, photo, column)
             if (ServerClock.isSkewed(clockOffsetMs)) ClockWarning(clockOffsetMs ?: 0L, column)
             Column(column) {
                 CloudAccountCard(
@@ -151,11 +154,11 @@ fun ProfileContent(
 private enum class ProfileConfirm { SIGN_OUT, RESET }
 
 @Composable
-private fun ProfileHeader(matricula: String, student: Student?, status: StudentStatus, modifier: Modifier) {
+private fun ProfileHeader(matricula: String, student: Student?, status: StudentStatus, photo: ImageBitmap?, modifier: Modifier) {
     val (career, group) = splitCareerGroup(student?.carrera)
     AppCard(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            PhotoPlaceholder(student?.nombre ?: matricula, Modifier.width(84.dp))
+            CredentialPhoto(photo, student?.nombre ?: matricula, Modifier.width(84.dp)) { PhotoPlaceholder(student?.nombre ?: matricula, it) }
             Spacer(Modifier.width(Spacing.lg))
             Column(Modifier.weight(1f)) {
                 Text(student?.nombre ?: matricula, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)

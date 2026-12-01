@@ -5,6 +5,7 @@ import androidx.work.WorkManager
 import dagger.hilt.android.qualifiers.ApplicationContext
 import edu.utcj.acceso.data.auth.AccountRepository
 import edu.utcj.acceso.data.local.AppDatabase
+import edu.utcj.acceso.data.photo.StudentPhotoRepository
 import edu.utcj.acceso.data.remote.CasetaLink
 import edu.utcj.acceso.data.repository.AuthRepository
 import edu.utcj.acceso.data.repository.SettingsRepository
@@ -31,7 +32,8 @@ class DeviceResetter @Inject constructor(
     private val accounts: AccountRepository,
     private val casetaLink: CasetaLink,
     private val settings: SettingsRepository,
-    private val keys: QrKeyStore
+    private val keys: QrKeyStore,
+    private val photos: StudentPhotoRepository
 ) {
     /** @return `true` si la caseta quedó desactivada en Firebase (o no aplicaba). */
     suspend fun reset(): Boolean = withContext(Dispatchers.IO) {
@@ -41,6 +43,7 @@ class DeviceResetter @Inject constructor(
         settings.setRememberedStudent(null)
         settings.setStudentMarkedApproved(false)
         db.clearAllTables()
+        photos.clearAll()
         guardAuth.clearAll()
         auth.logout()
         accounts.signOut()

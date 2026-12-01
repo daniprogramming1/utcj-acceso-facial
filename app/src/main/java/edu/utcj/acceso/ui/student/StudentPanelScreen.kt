@@ -88,6 +88,8 @@ fun StudentPanelScreen(
     val regQr by vm.registrationQr.collectAsStateWithLifecycle()
     val unread by vm.unreadNotices.collectAsStateWithLifecycle()
     val showCode by ShowCodeRequest.pending.collectAsStateWithLifecycle()
+    val photo by vm.photo.collectAsStateWithLifecycle()
+    val needsConsent by vm.needsConsent.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val tabColor = customTabToolbarColor()
     // Atajo «Mi código» en el launcher: solo en teléfonos de alumno.
@@ -113,13 +115,19 @@ fun StudentPanelScreen(
         onDispose { if (section == StudentSection.NOTICES) vm.markNoticesRead() }
     }
 
+    // Aviso de privacidad nuevo: se acepta antes de volver a usar la credencial.
+    if (needsConsent) {
+        ConsentUpdateScreen(onAccept = vm::acceptConsent, onDeleteData = { onDeleteData(matricula) })
+        return
+    }
+
     StudentPanelScaffold(section = section, unreadNotices = unread, onSection = { section = it }) { shown, padding ->
         when (shown) {
             StudentSection.CREDENTIAL -> CredentialContent(
                 matricula = matricula, student = student, status = status, hasKey = hasKey,
                 accessQr = accessQr, registrationQr = regQr, nowMs = System.currentTimeMillis(),
                 contentPadding = padding, onFaceChange = { face = it }, onReRegister = onReRegister,
-                pagerState = pager
+                pagerState = pager, photo = photo
             )
             StudentSection.NEWS -> {
                 val newsVm: NewsViewModel = hiltViewModel()
@@ -143,7 +151,7 @@ fun StudentPanelScreen(
                 ProfileContent(
                     matricula = matricula, student = student, status = status, history = history,
                     clockOffsetMs = offset, cloud = cloud, cloudSigningIn = signingIn, cloudError = cloudError,
-                    versionName = BuildConfig.VERSION_NAME, contentPadding = padding,
+                    versionName = BuildConfig.VERSION_NAME, contentPadding = padding, photo = photo,
                     onCloudSignIn = { context.findActivity()?.let(vm::signInCloud) },
                     onRefreshHistory = vm::refreshHistory,
                     onPrivacy = onPrivacy,

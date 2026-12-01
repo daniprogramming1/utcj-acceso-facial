@@ -44,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import edu.utcj.acceso.ui.photo.CredentialPhoto
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -121,7 +122,8 @@ fun CredentialContent(
     contentPadding: PaddingValues,
     onFaceChange: (CredentialFace) -> Unit,
     onReRegister: () -> Unit,
-    pagerState: PagerState = rememberPagerState { CredentialFace.entries.size }
+    pagerState: PagerState = rememberPagerState { CredentialFace.entries.size },
+    photo: ImageBitmap? = null
 ) {
     val scope = rememberCoroutineScope()
     val face = CredentialFace.entries[pagerState.currentPage]
@@ -147,7 +149,7 @@ fun CredentialContent(
                     modifier = Modifier.fillMaxSize()
                 ) { page ->
                     when (CredentialFace.entries[page]) {
-                        CredentialFace.FRONT -> CredentialFront(matricula, student, status)
+                        CredentialFace.FRONT -> CredentialFront(matricula, student, status, photo)
                         CredentialFace.BACK -> CredentialBack(status, hasKey, accessQr, registrationQr, nowMs)
                     }
                 }
@@ -224,7 +226,7 @@ private fun CardStrip(eyebrow: String, trailing: @Composable () -> Unit = {}) {
 }
 
 @Composable
-private fun CredentialFront(matricula: String, student: Student?, status: StudentStatus) {
+private fun CredentialFront(matricula: String, student: Student?, status: StudentStatus, photo: ImageBitmap?) {
     val (career, group) = splitCareerGroup(student?.carrera)
     val name = student?.nombre ?: matricula
     CardSurface {
@@ -233,7 +235,7 @@ private fun CredentialFront(matricula: String, student: Student?, status: Studen
             Spacer(Modifier.height(Spacing.lg))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 CornerPlecas(Modifier.weight(1f), height = 132.dp)
-                PhotoPlaceholder(name, Modifier.width(PHOTO_WIDTH).padding(horizontal = Spacing.sm))
+                CredentialPhoto(photo, name, Modifier.width(PHOTO_WIDTH).padding(horizontal = Spacing.sm)) { PhotoPlaceholder(name, it) }
                 CornerPlecas(Modifier.weight(1f), height = 132.dp, mirrored = true)
             }
             Spacer(Modifier.height(Spacing.lg))
@@ -269,8 +271,8 @@ private fun CredentialFront(matricula: String, student: Student?, status: Studen
 }
 
 /**
- * Lugar de la foto (proporción 3:4). La foto la tomará el guardia al aprobar (fase 4);
- * mientras tanto, iniciales sobre el verde institucional.
+ * Lugar de la foto (proporción 3:4) mientras no hay: la toma el guardia al aprobar.
+ * Iniciales sobre el verde institucional.
  */
 @Composable
 fun PhotoPlaceholder(name: String, modifier: Modifier = Modifier) {
@@ -278,7 +280,7 @@ fun PhotoPlaceholder(name: String, modifier: Modifier = Modifier) {
     Box(
         modifier.aspectRatio(3f / 4f)
             .background(BrandConfig.palette.primary.copy(alpha = 0.12f), MaterialTheme.shapes.medium)
-            .semantics { contentDescription = "Sin foto todavía" },
+            .semantics { contentDescription = "Sin foto todavía: la toma el guardia al aprobarte" },
         contentAlignment = Alignment.Center
     ) {
         Text(initials, style = MaterialTheme.typography.displaySmall, color = BrandConfig.palette.primary, fontWeight = FontWeight.Bold)

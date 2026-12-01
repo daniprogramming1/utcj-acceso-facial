@@ -100,7 +100,7 @@ fun DeleteDataScreen(
                             Text("Datos eliminados", style = MaterialTheme.typography.headlineSmall)
                             Spacer(Modifier.height(Spacing.sm))
                             Text(
-                                "Si existía un registro con esa matrícula, se borraron tu información y la llave de tus QR en este teléfono. Tus QR anteriores ya no sirven.",
+                                "Si existía un registro con esa matrícula, se borraron tu información, tu foto y la llave de tus QR en este teléfono. Tus QR anteriores ya no sirven.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center
@@ -127,6 +127,7 @@ fun DeleteDataScreen(
                                 listOf(
                                     Icons.Rounded.Person to "Tu registro de alumno y consentimiento",
                                     Icons.Rounded.Key to "La llave segura con la que se firman tus QR",
+                                    Icons.Rounded.Person to "Tu foto de credencial guardada en este teléfono",
                                     Icons.Rounded.QrCode2 to "Tu QR de registro y tus QR de acceso"
                                 ).forEach { (icon, text) ->
                                     Row(Modifier.padding(vertical = Spacing.xs), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Start) {
@@ -137,7 +138,7 @@ fun DeleteDataScreen(
                                 }
                                 Spacer(Modifier.height(Spacing.xs))
                                 Text(
-                                    "La bitácora de accesos se conserva por seguridad institucional.",
+                                    "La bitácora de accesos se conserva por seguridad institucional. Para borrar tu foto también de las casetas y de la nube, pide en caseta que eliminen tus datos.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )

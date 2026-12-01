@@ -255,6 +255,7 @@ fun CameraPlaceholder(modifier: Modifier = Modifier) {
 fun CameraPermissionGate(
     modifier: Modifier = Modifier,
     onDark: Boolean = false,
+    reason: String = "La cámara se usa solo para leer códigos QR. Las imágenes nunca se guardan.",
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
@@ -278,7 +279,7 @@ fun CameraPermissionGate(
                 Spacer(Modifier.height(Spacing.sm))
                 Text(
                     if (denied) "Permiso denegado. Puedes habilitarlo en Ajustes › Apps › ${BrandConfig.APP_NAME} › Permisos."
-                    else "La cámara se usa solo para leer códigos QR. Las imágenes nunca se guardan.",
+                    else reason,
                     style = MaterialTheme.typography.bodyMedium,
                     color = fg.copy(alpha = 0.75f),
                     textAlign = TextAlign.Center

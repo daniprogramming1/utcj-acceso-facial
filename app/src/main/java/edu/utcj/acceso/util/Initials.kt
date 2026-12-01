@@ -13,7 +13,7 @@ fun shortName(name: String): String {
     }
 }
 
-/** Iniciales para avatares sin foto (la app nunca guarda fotografías). */
+/** Iniciales para avatares sin foto (antes de que el guardia la tome, o en listas). */
 fun initialsOf(name: String): String {
     val parts = name.trim()
         .split(Regex("\\s+"))

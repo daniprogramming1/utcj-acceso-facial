@@ -2,6 +2,7 @@ package edu.utcj.acceso.data.repository
 
 import edu.utcj.acceso.data.local.StudentDao
 import edu.utcj.acceso.data.local.StudentEntity
+import edu.utcj.acceso.data.photo.StudentPhotoRepository
 import edu.utcj.acceso.data.remote.StudentStatusCsvDataSource
 import edu.utcj.acceso.data.sync.CasetaOutbox
 import edu.utcj.acceso.domain.model.ConsentRecord
@@ -20,7 +21,8 @@ import javax.inject.Singleton
 class StudentRepository @Inject constructor(
     private val studentDao: StudentDao,
     private val csvStatus: StudentStatusCsvDataSource,
-    private val outbox: CasetaOutbox
+    private val outbox: CasetaOutbox,
+    private val photos: StudentPhotoRepository
 ) {
     /** Guarda un cambio hecho en esta caseta y lo anota para compartirlo con las demás. */
     private suspend fun saveShared(entity: StudentEntity) {
@@ -113,10 +115,22 @@ class StudentRepository @Inject constructor(
         saveShared(s.copy(status = status, approvedAtMs = now, approvedByGuard = guardName, updatedAtMs = now))
     }
 
-    /** En una caseta también borra los datos de la nube (queda solo una lápida con la matrícula). */
+    /**
+     * Borra el registro y la foto. En una caseta también los borra de la nube (quedan lápidas solo
+     * con la matrícula); en el teléfono del alumno solo borra su copia.
+     */
     suspend fun deleteStudentData(matricula: String) {
         studentDao.delete(matricula)
         outbox.studentDeleted(matricula, System.currentTimeMillis())
+        photos.delete(matricula)
+    }
+
+    /** El alumno aceptó una versión nueva del aviso de privacidad en su teléfono. */
+    suspend fun acceptConsent(matricula: String, version: String = ConsentRecord.CURRENT_VERSION) {
+        val s = studentDao.getByMatricula(matricula) ?: return
+        val now = System.currentTimeMillis()
+        // Solo local: el teléfono del alumno nunca escribe en la nube.
+        studentDao.upsert(s.copy(consentVersion = version, consentTimestampMs = now))
     }
 
     suspend fun importStatusFromAssets() {

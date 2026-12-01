@@ -322,7 +322,7 @@ private fun DoneStep(state: RegistrationUi, onGoHome: () -> Unit, onFinish: () -
                 )
                 Spacer(Modifier.height(Spacing.md))
                 Text(
-                    "Tus datos y tu llave segura se guardaron en este teléfono. No usamos fotos ni biometría.",
+                    "Tus datos y tu llave segura se guardaron en este teléfono. En caseta, el guardia revisará tu credencial y te tomará la foto.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center

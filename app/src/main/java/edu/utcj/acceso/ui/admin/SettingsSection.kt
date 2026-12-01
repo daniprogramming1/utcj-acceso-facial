@@ -488,7 +488,7 @@ private fun AboutCard(onVersionTap: () -> Unit) {
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text("Soporte: ${BrandConfig.SUPPORT_EMAIL}", style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text("Sin fotografías ni biometría · Solo datos personales del alumno", style = MaterialTheme.typography.bodySmall,
+        Text("Foto de credencial tomada por el guardia · Sin reconocimiento facial ni biometría", style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

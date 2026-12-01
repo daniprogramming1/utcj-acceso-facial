@@ -40,6 +40,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.material.icons.rounded.AddAPhoto
+import androidx.compose.material.icons.rounded.Badge
+import edu.utcj.acceso.ui.components.TonalButton
+import edu.utcj.acceso.ui.photo.CredentialPhoto
 import edu.utcj.acceso.ui.components.AlertBanner
 import edu.utcj.acceso.ui.components.AnimatedPerforation
 import edu.utcj.acceso.ui.components.laneSweep
@@ -110,7 +115,8 @@ fun StudentScanCard(
     onDeny: () -> Unit,
     onScanAnother: () -> Unit,
     onManualEntry: ((String) -> Unit)?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    photo: ImageBitmap? = null
 ) {
     AppCard(modifier.fillMaxWidth()) {
         AccessVerdictBanner(card.allowed, card.reasonTitle)
@@ -126,7 +132,8 @@ fun StudentScanCard(
         }
         if (card.known) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                InitialsAvatar(card.nombre, size = 80.dp)
+                // Foto grande para comparar la cara con quien tiene enfrente.
+                CredentialPhoto(photo, card.nombre, Modifier.width(SCAN_PHOTO_WIDTH)) { InitialsAvatar(card.nombre, size = 80.dp) }
                 Spacer(Modifier.width(Spacing.lg))
                 Column(Modifier.weight(1f)) {
                     Text(card.nombre, style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -177,11 +184,19 @@ fun StudentScanCard(
     }
 }
 
-/** Revisión de un QR de registro: datos del alumno + Aprobar / Rechazar. */
+private val SCAN_PHOTO_WIDTH = 112.dp
+private val REVIEW_PHOTO_WIDTH = 96.dp
+
+/**
+ * Revisión de un QR de registro: datos del alumno, foto (obligatoria) y Aprobar / Rechazar.
+ * @param photo la foto que tomó el guardia; sin ella «Aprobar acceso» queda deshabilitado.
+ */
 @Composable
 fun RegistrationReviewCard(
     result: PanelScanResult.Registration,
     working: Boolean,
+    photo: ImageBitmap?,
+    onTakePhoto: () -> Unit,
     onApprove: () -> Unit,
     onReject: () -> Unit,
     onClose: () -> Unit,
@@ -200,7 +215,7 @@ fun RegistrationReviewCard(
         Spacer(Modifier.height(Spacing.lg))
         if (p != null) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                InitialsAvatar(p.nombre, size = 72.dp)
+                CredentialPhoto(photo, p.nombre, Modifier.width(REVIEW_PHOTO_WIDTH)) { InitialsAvatar(p.nombre, size = 72.dp) }
                 Spacer(Modifier.width(Spacing.lg))
                 Column(Modifier.weight(1f)) {
                     Text(p.nombre, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -231,15 +246,30 @@ fun RegistrationReviewCard(
                     )
                     Spacer(Modifier.height(Spacing.md))
                 }
-                Text(
-                    "Verifica su credencial antes de aprobar.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                AlertBanner(
+                    title = "Verifica su credencial física",
+                    message = "Compara su cara y su matrícula con la credencial impresa antes de tomar la foto.",
+                    tone = Tone.Info,
+                    icon = Icons.Rounded.Badge
                 )
                 Spacer(Modifier.height(Spacing.md))
-                PrimaryButton("Aprobar acceso", onClick = onApprove, icon = Icons.Rounded.Check, loading = working, modifier = Modifier.fillMaxWidth())
+                if (photo == null) {
+                    TonalButton("Tomar foto", onClick = onTakePhoto, icon = Icons.Rounded.AddAPhoto, enabled = !working, modifier = Modifier.fillMaxWidth())
+                    Text(
+                        "La foto es obligatoria: aparece en su credencial y en cada escaneo.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = Spacing.xs)
+                    )
+                } else {
+                    LinkButton("Repetir foto", onClick = onTakePhoto, icon = Icons.Rounded.AddAPhoto)
+                }
+                Spacer(Modifier.height(Spacing.md))
+                PrimaryButton("Aprobar acceso", onClick = onApprove, icon = Icons.Rounded.Check, loading = working, enabled = photo != null, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(Spacing.sm))
                 SecondaryButton("Rechazar", onClick = onReject, icon = Icons.Rounded.Block, enabled = !working, modifier = Modifier.fillMaxWidth())
+                // Sin credencial física no se aprueba ni se rechaza: se cierra y el alumno vuelve después.
+                LinkButton("Ahora no", onClick = onClose, modifier = Modifier.align(Alignment.CenterHorizontally))
             }
             PanelScanResult.Registration.Kind.BLOCKED -> {
                 AlertBanner(

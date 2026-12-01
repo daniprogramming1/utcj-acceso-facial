@@ -36,6 +36,13 @@ class CasetaOutbox @Inject constructor(
         payload = JSONObject().put(KEY_MATRICULA, matricula).put(KEY_DELETED, true).put(KEY_UPDATED_AT, deletedAtMs)
     )
 
+    /** Foto de credencial tomada (o borrada, con [deleted]) en esta caseta. */
+    suspend fun photoChanged(matricula: String, updatedAtMs: Long, deleted: Boolean = false) = enqueue(
+        syncKey = "photo:$matricula:$updatedAtMs${if (deleted) ":deleted" else ""}",
+        type = SyncWorker.TYPE_PHOTO,
+        payload = JSONObject().put(KEY_MATRICULA, matricula).put(KEY_DELETED, deleted).put(KEY_UPDATED_AT, updatedAtMs)
+    )
+
     suspend fun visitorChanged(id: Long, atMs: Long) = enqueue(
         syncKey = "visitor:$id:$atMs",
         type = SyncWorker.TYPE_VISITOR,

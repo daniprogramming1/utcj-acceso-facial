@@ -20,6 +20,7 @@ import edu.utcj.acceso.data.local.IncidentDao
 import edu.utcj.acceso.data.local.StudentDao
 import edu.utcj.acceso.data.local.SyncQueueEntity
 import edu.utcj.acceso.data.local.VisitorDao
+import edu.utcj.acceso.data.photo.StudentPhotoRepository
 import edu.utcj.acceso.data.remote.CasetaLink
 import edu.utcj.acceso.data.remote.CasetaLinkState
 import edu.utcj.acceso.data.remote.CasetaStamp
@@ -45,7 +46,8 @@ class SyncWorker @AssistedInject constructor(
     private val visitorDao: VisitorDao,
     private val incidentDao: IncidentDao,
     private val firestore: FirestoreDataSource,
-    private val link: CasetaLink
+    private val link: CasetaLink,
+    private val photos: StudentPhotoRepository
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
@@ -106,6 +108,18 @@ class SyncWorker @AssistedInject constructor(
                 studentDao.getByMatricula(matricula)?.let { firestore.uploadStudent(it, uid) } ?: true
             }
         }
+        TYPE_PHOTO -> {
+            val uid = requireNotNull(stamp)
+            val payload = JSONObject(item.payloadJson)
+            val matricula = payload.getString(CasetaOutbox.KEY_MATRICULA)
+            val updatedAt = payload.getLong(CasetaOutbox.KEY_UPDATED_AT)
+            if (payload.optBoolean(CasetaOutbox.KEY_DELETED)) {
+                firestore.uploadPhotoTombstone(matricula, updatedAt, uid)
+            } else {
+                // Si ya no está en el teléfono (se borró después), no hay nada que subir.
+                photos.localJpeg(matricula)?.let { firestore.uploadPhoto(matricula, it, updatedAt, uid) } ?: true
+            }
+        }
         TYPE_VISITOR -> {
             val uid = requireNotNull(stamp)
             visitorDao.getById(JSONObject(item.payloadJson).getLong(CasetaOutbox.KEY_ID))
@@ -129,6 +143,7 @@ class SyncWorker @AssistedInject constructor(
         const val TYPE_ACCESS = "access_event"
         const val TYPE_STUDENT = "student"
         const val TYPE_VISITOR = "visitor"
+        const val TYPE_PHOTO = "photo"
         const val TYPE_INCIDENT = "incident"
 
         private val networkConstraints = Constraints.Builder()

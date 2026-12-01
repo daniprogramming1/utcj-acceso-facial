@@ -10,6 +10,7 @@ import edu.utcj.acceso.data.auth.AccountRepository
 import edu.utcj.acceso.data.auth.SignInOutcome
 import edu.utcj.acceso.data.device.DeviceResetter
 import edu.utcj.acceso.data.notices.Notice
+import edu.utcj.acceso.data.photo.StudentPhotoRepository
 import edu.utcj.acceso.data.notices.NoticeRepository
 import edu.utcj.acceso.data.remote.CloudPass
 import edu.utcj.acceso.data.remote.HistoryResult
@@ -34,6 +35,9 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -79,7 +83,8 @@ class StudentPanelViewModel @Inject constructor(
     private val notices: NoticeRepository,
     private val history: StudentHistory,
     private val clock: ServerClock,
-    private val resetter: DeviceResetter
+    private val resetter: DeviceResetter,
+    private val photos: StudentPhotoRepository
 ) : ViewModel() {
     val matricula: String? = settings.getRememberedStudent()
 
@@ -96,6 +101,15 @@ class StudentPanelViewModel @Inject constructor(
 
     val student: StateFlow<Student?> = (matricula?.let { students.observe(it) } ?: flowOf(null))
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Cambió el aviso de privacidad desde que lo aceptó (p. ej. 3.0.0: foto de credencial). */
+    val needsConsent: StateFlow<Boolean> = student
+        .map { it != null && it.consentVersion != ConsentRecord.CURRENT_VERSION }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    private val _photo = MutableStateFlow<ImageBitmap?>(null)
+    /** Foto de credencial (la toma el guardia); se guarda aquí para verla sin internet. */
+    val photo: StateFlow<ImageBitmap?> = _photo.asStateFlow()
 
     private val _hasKey = MutableStateFlow(true)
     val hasKey: StateFlow<Boolean> = _hasKey.asStateFlow()
@@ -158,6 +172,15 @@ class StudentPanelViewModel @Inject constructor(
             }
         }
         viewModelScope.launch { notices.institutionalUpdates().collect { notices.saveInstitutional(it) } }
+        matricula?.let { mat ->
+            viewModelScope.launch { _photo.value = photos.bitmap(mat) }
+            // Con la cuenta UTCJ se baja la foto; cada decisión de la caseta puede traer una nueva.
+            viewModelScope.launch {
+                cloud.filterIsInstance<StudentCloudState.Linked>().map { it.pass }.distinctUntilChanged().collect {
+                    _photo.value = photos.refresh(mat)
+                }
+            }
+        }
         refreshHistory()
         viewModelScope.launch { clock.refresh() }
     }
@@ -218,6 +241,15 @@ class StudentPanelViewModel @Inject constructor(
             val result = history.recent(mat)
             if (result is HistoryResult.Loaded) notices.onHistory(result.entries)
             _history.value = HistoryUi.Ready(result)
+        }
+    }
+
+    /** Acepta el aviso vigente; el QR de registro se rehace con la versión nueva. */
+    fun acceptConsent() {
+        val mat = matricula ?: return
+        viewModelScope.launch {
+            students.acceptConsent(mat)
+            buildRegistrationQr(students.get(mat))
         }
     }
 
