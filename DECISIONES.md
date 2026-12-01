@@ -85,3 +85,14 @@ Una línea por decisión: qué se decidió y por qué.
 | 2026-11-26 | Cada evento sube casetaNombre; casetas/ sigue siendo solo de guardias | casetas/ guarda el correo de quien la creó; el alumno no debe verlo |
 | 2026-11-26 | Desfase del reloj con el encabezado Date del sitio UTCJ; aviso en Perfil si pasa de 20 s | El QR lleva la hora firmada; un reloj mal puesto se rechaza como «vencido» |
 | 2026-11-26 | Tile de Ajustes rápidos + atajo dinámico «Mi código» (solo en teléfonos de alumno) | El atajo estático no sirve con el sufijo .debug; en la caseta el tile aparece no disponible |
+| 2026-11-30 | Foto de credencial en Firestore `fotos/{matrícula}` (Blob) y no en Cloud Storage | Storage exige el plan Blaze; 50 KB caben de sobra en un documento (límite 1 MiB) |
+| 2026-11-30 | Foto 3:4 de 360×480 px, JPEG con calidad decreciente hasta ~50 KB | Nítida a 128 dp en pantallas 3× y barata de subir por datos móviles |
+| 2026-11-30 | Vista previa y captura en 4:3 y recorte con la misma fracción que dibuja la guía | Lo que el guardia ve dentro del marco es exactamente lo que se guarda |
+| 2026-11-30 | En caseta, la foto vive en `files/fotos/` con la fecha de la foto como fecha del archivo | Sin tabla nueva ni migración; con la fecha se sabe si la de la nube es más nueva |
+| 2026-11-30 | Las otras casetas bajan la foto al escanear (primero la local, luego la nube) | La tarjeta aparece al instante y la foto llega después; no se baja la foto de todos los alumnos |
+| 2026-11-30 | Aprobar exige foto en Escanear, Aprobaciones y Alumnos; «Ahora no» cierra sin decidir | Toda aprobación queda con foto; si el alumno no trae credencial física no se le rechaza |
+| 2026-11-30 | En Alumnos, «Tomar foto»/«Cambiar foto» pide confirmar que el alumno está presente | Para los aprobados antes de la fase 4 y para reemplazar una foto mala |
+| 2026-11-30 | Borrar los datos de un alumno en caseta borra la foto y deja una lápida en `fotos/` | Nada se borra desde la app; la lápida propaga el borrado a las demás casetas |
+| 2026-11-30 | En su teléfono, «Eliminar mis datos» borra solo la copia local de la foto (y lo dice) | El teléfono del alumno nunca escribe en Firestore; el borrado en la nube lo hace una caseta |
+| 2026-11-30 | Aviso de privacidad 3.0.0: qué foto, para qué, dónde y cuánto tiempo; se pide de nuevo al abrir el panel | La foto es un dato personal nuevo; sin aceptarlo el alumno puede eliminar sus datos |
+| 2026-11-30 | La prueba de flujo no toma la foto (Robolectric no tiene cámara); RegistrationPhotoTest prueba el candado con el ViewModel real | Evita meter en producción una entrada de fotos solo para pruebas |

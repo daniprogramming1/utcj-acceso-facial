@@ -20,9 +20,15 @@ Generadas con Roborazzi (Robolectric, sin emulador) y datos ficticios — ver [T
 |---|---|---|---|
 | ![](docs/screenshots/17-alumno-noticias.png) | ![](docs/screenshots/17b-alumno-noticias-guardadas.png) | ![](docs/screenshots/18-alumno-avisos.png) | ![](docs/screenshots/19-alumno-perfil.png) |
 
-| Guardia: escáner | Guardia: aprobar registro |
-|---|---|
-| ![](docs/screenshots/13-guardia-escaner.png) | ![](docs/screenshots/16-guardia-aprobar-registro.png) |
+| Guardia: escáner | Guardia: aprobar registro (sin foto) | Guardia: tomar foto | Guardia: aprobar con foto |
+|---|---|---|---|
+| ![](docs/screenshots/13-guardia-escaner.png) | ![](docs/screenshots/16-guardia-aprobar-registro.png) | ![](docs/screenshots/20-guardia-tomar-foto.png) | ![](docs/screenshots/16b-guardia-aprobar-con-foto.png) |
+
+| Guardia: revisar foto | Alumno: credencial sin foto | Alumno: aviso actualizado |
+|---|---|---|
+| ![](docs/screenshots/20b-guardia-revisar-foto.png) | ![](docs/screenshots/04f-alumno-credencial-sin-foto.png) | ![](docs/screenshots/21-alumno-aviso-actualizado.png) |
+
+Las fotos de las capturas son retratos ilustrados, nunca fotos de personas reales.
 
 | Guardia: acceso permitido | Guardia: acceso denegado |
 |---|---|
@@ -113,6 +119,7 @@ La app funciona 100 % sin conexión. Con Firebase, las casetas forman una red: l
 | Colección | Qué guarda | Sentido |
 |---|---|---|
 | `students/{matricula}` | Estatus, aprobación y **llave pública** del alumno | Ida y vuelta, en tiempo real. Gana el cambio más reciente (`updatedAtMs`) |
+| `fotos/{matricula}` | Foto de credencial (JPEG 360×480, ~50 KB, en un Blob) o lápida | La sube la caseta que la toma; la leen los guardias y el propio alumno. Gana la más reciente |
 | `access_events/{syncKey}` | Bitácora de entradas | Solo subida (idempotente) |
 | `visitors/{uid}_{id}`, `incidents/{uid}_{id}` | Copia central de visitantes e incidencias | Solo subida |
 | `casetas/{uid}` | Alta de cada caseta: `{ nombre, activa }` | Solo se escribe desde la consola |
@@ -232,17 +239,21 @@ Todo lo visible de la marca vive en un solo lugar:
 - **Aprobación local sin Firebase**: sin la red de casetas, cada dispositivo guarda sus propias aprobaciones y el alumno debe aprobarse en cada uno. Con Firebase se comparten (ver arriba).
 - **Nonces por caseta**: la lista anti-repetición no se comparte. Un mismo QR podría usarse en dos casetas distintas dentro de su vigencia (60 s); dentro de una misma caseta, no.
 - **Salida de visitantes**: se registra en la caseta por la que entraron; las demás ven la copia en Firestore, pero no la marcan.
-- **El teléfono del alumno no sabe cuándo lo aprueban**: por eso hay un botón *Ya me aprobaron*; el QR de acceso siempre se puede generar y es el guardia quien decide.
+- **Aprobación en el teléfono del alumno**: se entera por su cuenta UTCJ (Microsoft). Sin ella, sigue mostrando su código de registro hasta conectarla.
+- **Fotos sin Cloud Storage**: el proyecto no usa el plan de pago de Firebase, así que la foto va en Firestore (`fotos/`). Otra caseta la baja la primera vez que escanea a ese alumno; sin internet ve sus iniciales.
 - **Relojes**: la vigencia depende de la hora de ambos teléfonos; se toleran ±30 s. Un teléfono con la hora muy desfasada verá «QR vencido» o «Hora del QR inválida».
 - **Capturas de pantalla**: un QR copiado sirve hasta que vence o se usa una vez en ese dispositivo; por eso la vigencia es corta y el guardia puede limitar la máxima (5 min por defecto).
 - La app no reemplaza un control de acceso físico certificado.
 
 ## Privacidad
 
-- No se capturan rostros, fotos ni huellas; la cámara solo lee códigos QR y los cuadros existen solo en memoria.
-- El guardia guarda: nombre, matrícula, carrera, correo (opcional), versión del consentimiento y la **llave pública** del alumno.
+- **Foto de credencial** (aviso de privacidad 3.0.0): la toma el guardia al aprobar, con la cámara trasera y una guía 3:4. Se guarda en el almacenamiento interno de la app de cada caseta (nunca en la galería) y en Firestore `fotos/{matricula}`. Solo sirve para que el guardia compare la cara del alumno: no hay reconocimiento facial ni otros datos biométricos. El alumno la ve en su credencial y no puede cambiarla.
+- La foto se conserva mientras el alumno tenga registro; «Eliminar datos del alumno» en una caseta la borra de esa caseta y de la nube (queda una lápida sin imagen).
+- El escáner de QR no guarda imágenes: los cuadros existen solo en memoria.
+- El guardia guarda: nombre, matrícula, carrera, correo (opcional), foto, versión del consentimiento y la **llave pública** del alumno.
+- Cuando cambia el aviso de privacidad, el alumno ya registrado debe aceptarlo de nuevo antes de volver a usar su credencial.
 - Respaldo en la nube (`allowBackup`) desactivado; preferencias y base de datos excluidas de backup/transferencia.
-- «Eliminar mis datos» borra el registro del alumno y su llave del Keystore (la bitácora se conserva por seguridad institucional).
+- «Eliminar mis datos» borra del teléfono del alumno su registro, su foto y su llave del Keystore (la bitácora se conserva por seguridad institucional). Para borrar la foto de las casetas y la nube, el alumno lo pide en caseta.
 - Volver a registrarse no reinicia un estatus BAJA/SUSPENDIDO a PENDIENTE.
 
 ## Licencias de terceros
