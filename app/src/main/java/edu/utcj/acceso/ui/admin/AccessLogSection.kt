@@ -40,7 +40,8 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SnackbarHostState
@@ -129,6 +130,9 @@ sealed class LogRange(val label: String) {
 }
 
 /** Filtro por resultado. */
+/** Chips visibles en la bitácora. */
+private val QUICK_RESULT_FILTERS = listOf(LogResultFilter.ALL, LogResultFilter.ALLOWED, LogResultFilter.DENIED)
+
 enum class LogResultFilter(val label: String, val result: AccessResult?) {
     ALL("Todos", null), ALLOWED("Permitidos", AccessResult.ALLOWED), DENIED("Denegados", AccessResult.DENIED),
     QR("QR", AccessResult.QR), MANUAL("Manual", AccessResult.MANUAL)
@@ -278,8 +282,15 @@ fun AccessLogContent(
         subtitle = "Solo lectura · ${ui.events.size} registros",
         snackbarHostState = snackbar,
         actions = {
-            IconButton(onClick = { menu = true }, enabled = ui.events.isNotEmpty()) {
-                Icon(Icons.Rounded.Download, contentDescription = "Exportar bitácora")
+            // Etiqueta visible: el guardia no tiene que adivinar qué hace el ícono.
+            TextButton(
+                onClick = { menu = true },
+                enabled = ui.events.isNotEmpty(),
+                colors = ButtonDefaults.textButtonColors(contentColor = LocalContentColor.current)
+            ) {
+                Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(Spacing.xs))
+                Text("Exportar")
             }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(
@@ -300,7 +311,9 @@ fun AccessLogContent(
                 AppSearchField(ui.query, onQuery, "Buscar nombre o matrícula", Modifier.fillMaxWidth())
             }
             Spacer(Modifier.height(Spacing.sm))
-            // Un solo control con el resumen de los filtros activos (antes: dos filas de chips cortadas).
+            // Lo más usado a la vista (resultado); el periodo y los demás filtros, en su hoja.
+            FilterRow(QUICK_RESULT_FILTERS, ui.result.takeIf { it in QUICK_RESULT_FILTERS } ?: LogResultFilter.ALL, { it.label }, onResult)
+            Spacer(Modifier.height(Spacing.sm))
             FilledTonalButton(
                 onClick = { filters = true },
                 modifier = Modifier.padding(horizontal = Spacing.screenCompact).fillMaxWidth()
@@ -308,7 +321,7 @@ fun AccessLogContent(
                 Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(Spacing.sm))
                 Text(
-                    "Filtros · ${ui.range.label} · ${ui.result.label}",
+                    "Periodo · ${ui.range.label}" + if (ui.result !in QUICK_RESULT_FILTERS) " · ${ui.result.label}" else "",
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )

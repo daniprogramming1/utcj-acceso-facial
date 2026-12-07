@@ -74,7 +74,8 @@ class KioskViewModel @Inject constructor(
 
     fun onCode(raw: String) {
         val now = System.currentTimeMillis()
-        if (!debouncer.accept(raw, now) || _ui.value.busy || _ui.value.result != null) return
+        // Sigue leyendo aunque haya un resultado en pantalla: el siguiente de la fila lo reemplaza.
+        if (!debouncer.accept(raw, now) || _ui.value.busy) return
         _ui.update { it.copy(busy = true) }
         viewModelScope.launch {
             val card = try {

@@ -7,7 +7,7 @@ import edu.utcj.acceso.util.shortName
 
 /**
  * Lo que se puede mostrar en la pantalla del kiosco, que ve toda la fila (DISEÑO.md, Fase 2):
- * - Permitido: nombre corto («¡Pásale, Ana S.!»), sin matrícula ni carrera.
+ * - Permitido: nombre corto («¡Bienvenido, Ana S.!»), sin matrícula ni carrera.
  * - Denegado por el código (vencido, ya usado…): el motivo, porque el alumno lo puede resolver.
  * - Denegado por la persona (baja, suspendido, pendiente…): mensaje genérico; el motivo queda
  *   solo en la bitácora y en el teléfono del guardia.
@@ -24,16 +24,16 @@ data class KioskDisplay(
     val spoken: String get() = listOfNotNull(title, subtitle, detail).joinToString(". ")
 }
 
-const val KIOSK_PRIVATE_TITLE = "Ahorita no"
+const val KIOSK_PRIVATE_TITLE = "No puedes pasar."
 const val KIOSK_PRIVATE_SUBTITLE = "Acércate con el guardia."
-const val KIOSK_PRIVATE_DETAIL = "Él te dice qué pasó y cómo resolverlo."
+const val KIOSK_PRIVATE_DETAIL = "Te dirá qué pasó y cómo resolverlo."
 
 fun kioskDisplay(card: ScanCardModel): KioskDisplay {
     if (card.allowed) {
         val name = shortName(card.nombre).takeIf { card.known && it.isNotBlank() }
         return KioskDisplay(
             allowed = true,
-            title = if (name != null) "¡Pásale, $name!" else "¡Pásale!",
+            title = if (name != null) "¡Bienvenido, $name!" else "¡Bienvenido!",
             subtitle = "Acceso permitido · ${TimeUtil.formatTime(card.timeMs)}",
             detail = null,
             initials = name?.let { initialsOf(card.nombre) }
@@ -43,7 +43,7 @@ fun kioskDisplay(card: ScanCardModel): KioskDisplay {
     return if (reason != null && reason.kioskPublic) {
         KioskDisplay(
             allowed = false,
-            title = "Acceso denegado",
+            title = "No puedes pasar.",
             subtitle = reason.labelEs,
             detail = reason.detailEs,
             initials = null

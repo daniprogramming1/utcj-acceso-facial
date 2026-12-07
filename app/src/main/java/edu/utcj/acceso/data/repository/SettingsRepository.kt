@@ -39,8 +39,9 @@ class SettingsRepository @Inject constructor(
         const val DEFAULT_HOURS_START = 6
         const val DEFAULT_HOURS_END = 22
         /** Tiempo que el resultado (verde/rojo) permanece en el kiosco antes de volver a la cámara. */
-        const val DEFAULT_KIOSK_IDLE_MS = 10_000L
-        val KIOSK_IDLE_OPTIONS_MS = listOf(5_000L, 10_000L, 15_000L, 30_000L)
+        /** El kiosco vuelve a la espera en 2 s: la fila no se detiene a leer. */
+        const val DEFAULT_KIOSK_IDLE_MS = 2_000L
+        val KIOSK_IDLE_OPTIONS_MS = listOf(2_000L, 5_000L, 10_000L)
         /** Vigencia del QR de acceso que genera el teléfono del alumno. */
         const val STUDENT_QR_VALIDITY_SEC = 60
         /** Cada cuánto el teléfono del alumno muestra un código nuevo (antes de que venza el anterior). */
@@ -77,7 +78,7 @@ class SettingsRepository @Inject constructor(
     }
 
     fun getKioskIdleMs(): Long = securePrefs.getLong(KEY_KIOSK_IDLE_MS, DEFAULT_KIOSK_IDLE_MS)
-    fun setKioskIdleMs(ms: Long) = securePrefs.putLong(KEY_KIOSK_IDLE_MS, ms.coerceIn(3_000L, 60_000L))
+    fun setKioskIdleMs(ms: Long) = securePrefs.putLong(KEY_KIOSK_IDLE_MS, ms.coerceIn(2_000L, 60_000L))
 
     fun getKioskOrientation(): KioskOrientation =
         runCatching { KioskOrientation.valueOf(securePrefs.getString(KEY_KIOSK_ORIENTATION) ?: "") }

@@ -27,7 +27,7 @@ class KioskDisplayTest {
     fun allowedShowsShortNameOnly() {
         val d = kioskDisplay(ScanCardModel(true, "Ana Sofía López", "20231045", "Ingeniería en Software", timeMs = at))
         assertTrue(d.allowed)
-        assertEquals("¡Pásale, Ana S.!", d.title)
+        assertEquals("¡Bienvenido, Ana S.!", d.title)
         assertEquals("Acceso permitido · 07:42", d.subtitle)
         assertEquals("AS", d.initials)
         assertFalse(d.spoken.contains("20231045"))
@@ -54,7 +54,7 @@ class KioskDisplayTest {
     @Test
     fun codeReasonsAreShownBecauseTheStudentCanFixThem() {
         val d = kioskDisplay(denied(DenialReason.EXPIRED))
-        assertEquals("Acceso denegado", d.title)
+        assertEquals("No puedes pasar.", d.title)
         assertEquals(DenialReason.EXPIRED.labelEs, d.subtitle)
         assertNull(d.initials)
         assertFalse(d.spoken.contains("Luis"))

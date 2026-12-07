@@ -17,6 +17,22 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.BoxWithConstraintsScope
+import androidx.compose.foundation.Canvas
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import edu.utcj.acceso.ui.components.CornerPlecas
+import edu.utcj.acceso.ui.components.InstitutionalHeaderArt
+import edu.utcj.acceso.ui.theme.AppTheme
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -138,7 +154,7 @@ fun KioskScreen(
         cameraContent = {
             CameraPermissionGate(onDark = true) {
                 // Cámara frontal: el kiosco mira a los alumnos (con respaldo a la trasera).
-                QrScannerCamera(Modifier.fillMaxSize(), front = true, paused = state.result != null, onCode = vm::onCode)
+                QrScannerCamera(Modifier.fillMaxSize(), front = true, paused = state.busy, onCode = vm::onCode)
             }
         }
     )
@@ -198,6 +214,7 @@ fun KioskContent(
     ) {
         val landscape = maxWidth > maxHeight
         val pad = if (maxWidth > 900.dp) 32.dp else 20.dp
+        KioskBackdrop()
         if (landscape) {
             Row(Modifier.fillMaxSize().padding(pad), horizontalArrangement = Arrangement.spacedBy(pad)) {
                 KioskCamera(state, cameraContent, Modifier.weight(1.3f).fillMaxHeight())
@@ -305,18 +322,67 @@ private fun KioskCamera(state: KioskViewModel.Ui, cameraContent: @Composable () 
 @Composable
 private fun KioskPrompt(state: KioskViewModel.Ui, modifier: Modifier) {
     val (title, subtitle) = if (state.busy) "Verificando…" to "Comprobando la firma y la vigencia de tu QR."
-    else "Muestra tu QR de acceso" to "Abre «Mi acceso» en tu teléfono y acércalo a la cámara."
+    else "Muestra tu código de acceso" to "Abre tu credencial, toca «Mostrar código de acceso» y acércalo a la cámara."
     AnimatedContent(
         targetState = title to subtitle,
         transitionSpec = { fadeIn() togetherWith fadeOut() },
         label = "kioskPrompt",
         modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite }
     ) { (t, s) ->
-        Column {
-            Text(t, style = KioskType.title, color = Color.White)
-            Spacer(Modifier.height(Spacing.sm))
-            Text(s, style = KioskType.body, color = KioskColors.textSecondary)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            PhoneToCameraAnimation(Modifier.size(width = 72.dp, height = 96.dp))
+            Spacer(Modifier.width(Spacing.lg))
+            Column(Modifier.weight(1f)) {
+                Text(t, style = KioskType.title, color = Color.White)
+                Spacer(Modifier.height(Spacing.sm))
+                Text(s, style = KioskType.body, color = KioskColors.textSecondary)
+            }
         }
+    }
+}
+
+/** Formas institucionales (plecas) en las esquinas, tenues: decoración, oculta a TalkBack. */
+@Composable
+private fun BoxWithConstraintsScope.KioskBackdrop() {
+    InstitutionalHeaderArt(
+        Modifier.align(Alignment.TopEnd).width(260.dp).alpha(0.22f).clearAndSetSemantics { },
+        height = 180.dp, onDark = true
+    )
+    CornerPlecas(
+        Modifier.align(Alignment.BottomStart).alpha(0.18f).clearAndSetSemantics { },
+        width = 140.dp, height = 220.dp
+    )
+}
+
+/**
+ * Cómo usar el kiosco: un teléfono con su código se acerca y se aleja de la cámara.
+ * Con movimiento reducido queda quieto en la posición de lectura.
+ */
+@Composable
+private fun PhoneToCameraAnimation(modifier: Modifier) {
+    val t = if (AppTheme.reducedMotion) 0.5f else {
+        val transition = rememberInfiniteTransition(label = "phoneToCamera")
+        transition.animateFloat(0f, 1f, infiniteRepeatable(tween(1_600, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "t").value
+    }
+    val sky = BrandConfig.palette.primaryLight
+    val navy = BrandConfig.palette.navy
+    Canvas(modifier.clearAndSetSemantics { }) {
+        // Teléfono: crece al acercarse (perspectiva) y sube hacia la cámara.
+        val scale = 0.78f + 0.22f * t
+        val pw = size.width * 0.62f * scale
+        val ph = pw * 1.7f
+        val left = (size.width - pw) / 2f
+        val top = (size.height - ph) * (0.9f - 0.6f * t)
+        drawRoundRect(Color.White, Offset(left, top), Size(pw, ph), CornerRadius(pw * 0.14f))
+        // Código en pantalla: cuadrícula sencilla tipo QR.
+        val cell = pw * 0.16f
+        val qx = left + (pw - cell * 4) / 2f
+        val qy = top + ph * 0.28f
+        for (r in 0 until 4) for (c in 0 until 4) {
+            if ((r * 3 + c * 5) % 3 != 0) drawRect(navy, Offset(qx + c * cell, qy + r * cell), Size(cell * 0.9f, cell * 0.9f))
+        }
+        // Destello de lectura cuando está cerca de la cámara.
+        drawCircle(sky.copy(alpha = 0.55f * t), radius = size.width * 0.08f, center = Offset(size.width / 2f, size.height * 0.06f))
     }
 }
 

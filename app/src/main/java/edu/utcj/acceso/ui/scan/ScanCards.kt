@@ -44,6 +44,14 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.material.icons.rounded.AddAPhoto
 import androidx.compose.material.icons.rounded.Badge
 import edu.utcj.acceso.ui.components.TonalButton
+import edu.utcj.acceso.ui.components.DangerButton
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Checkbox
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.Role
 import edu.utcj.acceso.ui.photo.CredentialPhoto
 import edu.utcj.acceso.ui.components.AlertBanner
 import edu.utcj.acceso.ui.components.AnimatedPerforation
@@ -240,28 +248,14 @@ fun RegistrationReviewCard(
                     )
                     Spacer(Modifier.height(Spacing.md))
                 }
-                AlertBanner(
-                    title = "Verifica su credencial física",
-                    message = "Compara su cara y su matrícula con la credencial impresa antes de tomar la foto.",
-                    tone = Tone.Info,
-                    icon = Icons.Rounded.Badge
+                ApprovalChecklist(
+                    key = p?.matricula,
+                    photo = photo,
+                    working = working,
+                    onTakePhoto = onTakePhoto,
+                    onApprove = onApprove,
+                    onReject = onReject
                 )
-                Spacer(Modifier.height(Spacing.md))
-                if (photo == null) {
-                    TonalButton("Tomar foto", onClick = onTakePhoto, icon = Icons.Rounded.AddAPhoto, enabled = !working, modifier = Modifier.fillMaxWidth())
-                    Text(
-                        "La foto es obligatoria: aparece en su credencial y en cada escaneo.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = Spacing.xs)
-                    )
-                } else {
-                    LinkButton("Repetir foto", onClick = onTakePhoto, icon = Icons.Rounded.AddAPhoto)
-                }
-                Spacer(Modifier.height(Spacing.md))
-                PrimaryButton("Aprobar acceso", onClick = onApprove, icon = Icons.Rounded.Check, loading = working, enabled = photo != null, modifier = Modifier.fillMaxWidth())
-                Spacer(Modifier.height(Spacing.sm))
-                SecondaryButton("Rechazar", onClick = onReject, icon = Icons.Rounded.Block, enabled = !working, modifier = Modifier.fillMaxWidth())
                 // Sin credencial física no se aprueba ni se rechaza: se cierra y el alumno vuelve después.
                 LinkButton("Ahora no", onClick = onClose, modifier = Modifier.align(Alignment.CenterHorizontally))
             }
@@ -286,6 +280,72 @@ fun RegistrationReviewCard(
                 PrimaryButton("Escanear otro", onClick = onClose, icon = Icons.Rounded.QrCodeScanner, modifier = Modifier.fillMaxWidth())
             }
         }
+    }
+}
+
+/**
+ * Pasos para aprobar a un alumno (Escanear y Aprobar usan lo mismo):
+ * 1) aviso «Verifica su credencial física», 2) foto obligatoria, 3) casilla «Revisé su credencial».
+ * «Aprobar acceso» solo se habilita con foto y casilla; «Rechazar» va en estilo destructivo.
+ * @param key identifica al alumno: la casilla se desmarca al cambiar de alumno.
+ */
+@Composable
+fun ApprovalChecklist(
+    key: Any?,
+    photo: ImageBitmap?,
+    working: Boolean,
+    onTakePhoto: () -> Unit,
+    onApprove: () -> Unit,
+    onReject: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var checked by rememberSaveable(key) { mutableStateOf(false) }
+    Column(modifier.fillMaxWidth()) {
+        AlertBanner(
+            title = "Verifica su credencial física",
+            message = "Compara su cara y su matrícula con la credencial impresa antes de tomar la foto.",
+            tone = Tone.Info,
+            icon = Icons.Rounded.Badge
+        )
+        Spacer(Modifier.height(Spacing.md))
+        if (photo == null) {
+            TonalButton("Tomar foto", onClick = onTakePhoto, icon = Icons.Rounded.AddAPhoto, enabled = !working, modifier = Modifier.fillMaxWidth())
+            Text(
+                "La foto es obligatoria: aparece en su credencial y en cada escaneo.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = Spacing.xs)
+            )
+        } else {
+            LinkButton("Repetir foto", onClick = onTakePhoto, icon = Icons.Rounded.AddAPhoto)
+        }
+        Spacer(Modifier.height(Spacing.sm))
+        Row(
+            Modifier.fillMaxWidth()
+                .clip(MaterialTheme.shapes.medium)
+                .toggleable(value = checked, role = Role.Checkbox, enabled = !working, onValueChange = { checked = it })
+                .padding(vertical = Spacing.sm),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Checkbox(checked = checked, onCheckedChange = null)
+            Spacer(Modifier.width(Spacing.sm))
+            Text("Revisé su credencial", style = MaterialTheme.typography.titleSmall)
+        }
+        Spacer(Modifier.height(Spacing.sm))
+        PrimaryButton(
+            "Aprobar acceso", onClick = onApprove, icon = Icons.Rounded.Check, loading = working,
+            enabled = photo != null && checked, modifier = Modifier.fillMaxWidth()
+        )
+        if (photo == null || !checked) {
+            Text(
+                if (photo == null) "Falta la foto." else "Marca «Revisé su credencial» para aprobar.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = Spacing.xs).align(Alignment.CenterHorizontally)
+            )
+        }
+        Spacer(Modifier.height(Spacing.sm))
+        DangerButton("Rechazar", onClick = onReject, icon = Icons.Rounded.Block, enabled = !working, modifier = Modifier.fillMaxWidth())
     }
 }
 

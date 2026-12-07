@@ -16,7 +16,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AddAPhoto
 import androidx.compose.material.icons.rounded.Block
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.QrCodeScanner
@@ -48,12 +47,22 @@ import edu.utcj.acceso.ui.components.ConfirmDialog
 import edu.utcj.acceso.ui.components.EmptyState
 import edu.utcj.acceso.ui.components.InitialsAvatar
 import edu.utcj.acceso.ui.components.PrimaryButton
-import edu.utcj.acceso.ui.components.SecondaryButton
 import edu.utcj.acceso.ui.components.SkeletonList
 import edu.utcj.acceso.ui.components.StatusPill
 import edu.utcj.acceso.ui.components.SuccessIllustration
 import edu.utcj.acceso.ui.components.Tone
 import edu.utcj.acceso.ui.photo.PhotoCaptureDialog
+import edu.utcj.acceso.ui.photo.CapturedPhoto
+import edu.utcj.acceso.ui.photo.CredentialPhoto
+import edu.utcj.acceso.ui.scan.ApprovalChecklist
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.rounded.HowToReg
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.ui.graphics.ImageBitmap
 import edu.utcj.acceso.ui.theme.Spacing
 import edu.utcj.acceso.util.TimeUtil
 import kotlinx.coroutines.flow.SharingStarted
@@ -92,24 +101,52 @@ fun ApprovalsSection(vm: ApprovalsViewModel = hiltViewModel()) {
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val actions = LocalAdminActions.current
-    var photoFor by remember { mutableStateOf<Student?>(null) }
+    var reviewing by remember { mutableStateOf<Student?>(null) }
+    var photo by remember { mutableStateOf<CapturedPhoto?>(null) }
+    var capturing by remember { mutableStateOf(false) }
+    var confirmReject by remember { mutableStateOf(false) }
     ApprovalsContent(
         ui = ui,
         snackbar = snackbar,
         onScan = { actions.onNavigate(AdminSection.SCAN) },
-        onApprove = { photoFor = it },
-        onReject = { vm.reject(it.matricula); scope.launch { snackbar.showSnackbar("Registro rechazado") } }
+        onReview = { reviewing = it; photo = null }
     )
-    photoFor?.let { s ->
-        PhotoCaptureDialog(
-            studentName = s.nombre,
-            onUse = { photo ->
-                photoFor = null
-                vm.approve(s.matricula, photo.jpeg)
+    reviewing?.let { s ->
+        ApprovalReviewSheet(
+            student = s,
+            photo = photo?.preview,
+            onTakePhoto = { capturing = true },
+            onApprove = {
+                photo?.let { vm.approve(s.matricula, it.jpeg) }
+                reviewing = null
                 scope.launch { snackbar.showSnackbar("${s.nombre} ya puede entrar") }
             },
-            onDismiss = { photoFor = null }
+            onReject = { confirmReject = true },
+            onDismiss = { reviewing = null }
         )
+        if (capturing) {
+            PhotoCaptureDialog(
+                studentName = s.nombre,
+                onUse = { photo = it; capturing = false },
+                onDismiss = { capturing = false }
+            )
+        }
+        if (confirmReject) {
+            ConfirmDialog(
+                title = "¿Rechazar a ${s.nombre}?",
+                message = "Sus QR de acceso serán rechazados. Puedes aprobarlo más tarde desde Alumnos.",
+                confirmText = "Rechazar",
+                destructive = true,
+                icon = Icons.Rounded.Block,
+                onDismiss = { confirmReject = false },
+                onConfirm = {
+                    confirmReject = false
+                    reviewing = null
+                    vm.reject(s.matricula)
+                    scope.launch { snackbar.showSnackbar("Registro rechazado") }
+                }
+            )
+        }
     }
 }
 
@@ -118,10 +155,8 @@ fun ApprovalsContent(
     ui: ApprovalsUi,
     snackbar: SnackbarHostState? = null,
     onScan: () -> Unit = {},
-    onApprove: (Student) -> Unit,
-    onReject: (Student) -> Unit
+    onReview: (Student) -> Unit
 ) {
-    var toReject by remember { mutableStateOf<Student?>(null) }
     SectionScaffold(
         title = "Aprobaciones",
         subtitle = if (ui.pending.isEmpty()) "Sin solicitudes" else "${ui.pending.size} por revisar",
@@ -173,32 +208,46 @@ fun ApprovalsContent(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Text(
-                            "Al aprobar tomarás su foto: revisa antes su credencial física.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                         Spacer(Modifier.height(Spacing.md))
-                        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                            SecondaryButton("Rechazar", { toReject = s }, Modifier.weight(1f), icon = Icons.Rounded.Block)
-                            PrimaryButton("Aprobar", { onApprove(s) }, Modifier.weight(1f), icon = Icons.Rounded.AddAPhoto)
-                        }
+                        PrimaryButton("Revisar", { onReview(s) }, Modifier.fillMaxWidth(), icon = Icons.Rounded.HowToReg)
                     }
                 }
             }
         }
       }
     }
-    toReject?.let { s ->
-        ConfirmDialog(
-            title = "¿Rechazar a ${s.nombre}?",
-            message = "Sus QR de acceso serán rechazados. Puedes aprobarlo más tarde desde Alumnos.",
-            confirmText = "Rechazar",
-            destructive = true,
-            icon = Icons.Rounded.Block,
-            onDismiss = { toReject = null },
-            onConfirm = { toReject = null; onReject(s) }
-        )
+}
+
+/** Detalle de una solicitud: datos, foto y los pasos de [ApprovalChecklist]. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ApprovalReviewSheet(
+    student: Student,
+    photo: ImageBitmap?,
+    onTakePhoto: () -> Unit,
+    onApprove: () -> Unit,
+    onReject: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(
+            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Spacing.xl).navigationBarsPadding().padding(bottom = Spacing.xl)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CredentialPhoto(photo, student.nombre, Modifier.width(96.dp)) { InitialsAvatar(student.nombre, size = 72.dp) }
+                Spacer(Modifier.width(Spacing.lg))
+                Column(Modifier.weight(1f)) {
+                    Text(student.nombre, style = MaterialTheme.typography.titleLarge)
+                    Text("Matrícula ${student.matricula}", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (student.carrera.isNotBlank()) Text(student.carrera, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            Spacer(Modifier.height(Spacing.lg))
+            ApprovalChecklist(
+                key = student.matricula, photo = photo, working = false,
+                onTakePhoto = onTakePhoto, onApprove = onApprove, onReject = onReject
+            )
+        }
     }
 }
 
