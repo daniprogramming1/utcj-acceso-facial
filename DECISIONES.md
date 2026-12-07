@@ -103,3 +103,8 @@ Una línea por decisión: qué se decidió y por qué.
 | 2026-11-30 | El acceso permitido se registra al instante; «No permitir · 5 s» agrega un evento de reversión | La bitácora nunca pierde una entrada si la app se cierra; la reversión queda visible y no se edita nada |
 | 2026-11-30 | El visor del escáner tiene altura fija (38 % en teléfono) aunque haya resultado | El guardia no pierde el encuadre ni ve saltar la pantalla con cada alumno |
 | 2026-11-30 | La tarjeta de denegado ya no ofrece «entrada manual» | Evita que el atajo convierta cada rechazo en un pase; la entrada manual sigue en Más con motivo obligatorio |
+| 2026-12-06 | Aprobar exige foto + casilla «Revisé su credencial»; «Rechazar» en rojo y con confirmación (Escanear y Aprobar comparten ApprovalChecklist) | El guardia no puede aprobar sin mirar la credencial física; un solo componente evita que los dos caminos se separen |
+| 2026-12-06 | En Aprobar cada solicitud tiene «Revisar» (hoja con datos, foto y pasos) | Aprobar desde la lista sin ver al alumno era un atajo peligroso |
+| 2026-12-06 | Kiosco: «¡Bienvenido, Ana S.!» / «No puedes pasar.», vuelve a la espera en 2 s y sigue leyendo durante el resultado | La fila no se detiene; el siguiente alumno reemplaza el resultado anterior |
+| 2026-12-06 | Kiosco con plecas institucionales tenues y animación del teléfono acercándose (quieta con movimiento reducido) | Explica cómo usarlo sin texto largo; la decoración se oculta a TalkBack |
+| 2026-12-06 | Bitácora: «Exportar» con texto visible y chips Todos / Permitidos / Denegados; el periodo en su propio botón | El ícono solo no se entendía; los filtros más usados quedan a un toque |
