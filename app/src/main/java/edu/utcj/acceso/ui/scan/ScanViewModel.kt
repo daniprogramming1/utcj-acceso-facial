@@ -33,9 +33,8 @@ import javax.inject.Inject
 /** Resultado que el panel muestra junto a la cámara. */
 sealed class PanelScanResult {
     /**
-     * QR de acceso. Si [undoSecondsLeft] no es nulo, el acceso es válido y se registrará solo al
-     * llegar a cero; mientras tanto el guardia puede tocar «No permitir» (o «Registrar entrada»
-     * para confirmarlo ya).
+     * QR de acceso. Si [undoSecondsLeft] no es nulo, la entrada ya quedó registrada y el guardia
+     * aún puede revertirla con «No permitir» durante esos segundos.
      */
     data class Access(val card: ScanCardModel, val undoSecondsLeft: Int? = null, val photo: ImageBitmap? = null) : PanelScanResult()
 
@@ -63,9 +62,9 @@ data class ScanUi(
  *
  * Bitácora (solo se agregan eventos, nunca se editan):
  * - QR rechazado: se registra al momento.
- * - QR válido: se registra como permitido al terminar la ventana de [UNDO_WINDOW_SEC] segundos,
- *   o antes si el guardia toca «Registrar entrada», escanea otro código o sale del panel.
- *   Si toca «No permitir» dentro de la ventana, se registra como denegado por el guardia.
+ * - QR válido: se registra como permitido AL INSTANTE (la fila no espera).
+ *   Durante [UNDO_WINDOW_SEC] s el guardia puede tocar «No permitir»: se agrega un evento de
+ *   reversión (denegado, [REVERSAL_REASON]); el permitido original no se toca.
  * El nonce se consume al escanear, así que el QR ya no puede reutilizarse.
  */
 @HiltViewModel
@@ -78,8 +77,10 @@ class ScanViewModel @Inject constructor(
     settings: SettingsRepository
 ) : ViewModel() {
     companion object {
-        /** Segundos para «No permitir» antes de que la entrada se registre sola. */
+        /** Segundos que tiene el guardia para revertir una entrada ya registrada. */
         const val UNDO_WINDOW_SEC = 5
+        /** Motivo del evento de reversión en la bitácora. */
+        const val REVERSAL_REASON = "Entrada revertida por el guardia"
         private const val TICK_MS = 1_000L
     }
 
@@ -101,7 +102,8 @@ class ScanViewModel @Inject constructor(
         externalJob?.cancel()
         externalJob = if (active) viewModelScope.launch { external.codes.collect { onCode(it) } } else null
     }
-    private var pendingAccess: ScanOutcome.Access? = null
+    /** Entrada ya registrada que todavía se puede revertir. */
+    private var revertible: ScanOutcome.Access? = null
     private var pendingRegistration: RegistrationPayload? = null
 
     private val guard: String get() = auth.currentGuardName()
@@ -109,18 +111,19 @@ class ScanViewModel @Inject constructor(
     fun onCode(raw: String) {
         val now = System.currentTimeMillis()
         if (!debouncer.accept(raw, now) || _ui.value.busy) return
-        // Con un resultado en pantalla solo se acepta otro código si es una entrada en espera:
-        // el siguiente alumno de la fila confirma la anterior.
-        if (_ui.value.result != null && pendingAccess == null) return
+        // Con un resultado en pantalla solo se acepta otro código durante la ventana de una entrada
+        // permitida: el siguiente alumno de la fila no espera (la anterior ya quedó registrada).
+        if (_ui.value.result != null && revertible == null) return
         undoJob?.cancel()
+        revertible = null
         _ui.update { it.copy(busy = true) }
         viewModelScope.launch {
-            commitPendingAccess(resetUi = false)
             val result = try {
                 when (val o = qr.scan(raw, now)) {
                     is ScanOutcome.Access -> {
                         if (o.allowed) {
-                            pendingAccess = o
+                            qr.log(o, guard, AccessResult.ALLOWED)
+                            revertible = o
                             PanelScanResult.Access(o.toCard(), undoSecondsLeft = UNDO_WINDOW_SEC)
                         } else {
                             qr.log(o, guard, AccessResult.DENIED)
@@ -138,7 +141,7 @@ class ScanViewModel @Inject constructor(
                 PanelScanResult.Access(ScanCardModel.denied(DenialReason.INVALID_QR, now))
             }
             _ui.update { it.copy(busy = false, result = result, registrationPhoto = null) }
-            if (pendingAccess != null) startUndoWindow()
+            if (revertible != null) startUndoWindow()
             (result as? PanelScanResult.Access)?.card?.takeIf { it.known }?.let(::loadPhoto)
         }
     }
@@ -162,7 +165,7 @@ class ScanViewModel @Inject constructor(
         _ui.update { it.copy(registrationPhoto = photo) }
     }
 
-    /** Cuenta regresiva de la ventana para deshacer; al terminar, la entrada se registra sola. */
+    /** Cuenta regresiva para revertir; al terminar, la tarjeta se cierra (la entrada ya está). */
     private fun startUndoWindow() {
         undoJob?.cancel()
         undoJob = viewModelScope.launch {
@@ -173,17 +176,9 @@ class ScanViewModel @Inject constructor(
                 }
                 delay(TICK_MS)
             }
-            commitPendingAccess(resetUi = true)
+            revertible = null
+            _ui.update { ScanUi() }
         }
-    }
-
-    /** Registra como permitida la entrada en espera (si hay). */
-    private suspend fun commitPendingAccess(resetUi: Boolean) {
-        val o = pendingAccess ?: return
-        pendingAccess = null
-        qr.log(o, guard, AccessResult.ALLOWED)
-        _messages.tryEmit("Entrada registrada: ${o.student?.nombre ?: o.token.matricula}")
-        if (resetUi) _ui.update { ScanUi() }
     }
 
     private fun registrationResult(c: RegistrationCheck): PanelScanResult.Registration = when (c) {
@@ -195,23 +190,23 @@ class ScanViewModel @Inject constructor(
         is RegistrationCheck.Invalid -> PanelScanResult.Registration(c.payload, PanelScanResult.Registration.Kind.INVALID)
     }
 
-    /** El guardia confirma ya la entrada, sin esperar la cuenta regresiva. */
-    fun registerEntry() {
-        if (pendingAccess == null) return
+    /** «Listo»: cierra la tarjeta antes de tiempo; la entrada ya está registrada. */
+    fun closeEntry() {
         undoJob?.cancel()
-        _ui.update { it.copy(working = true) }
-        viewModelScope.launch { commitPendingAccess(resetUi = true) }
+        revertible = null
+        _ui.update { ScanUi() }
     }
 
-    /** El guardia decide no permitir el acceso pese a que el QR es válido (dentro de la ventana). */
+    /** «No permitir» dentro de la ventana: agrega a la bitácora la reversión de esa entrada. */
     fun denyEntry() {
-        val o = pendingAccess ?: return
-        pendingAccess = null
+        val o = revertible ?: return
+        revertible = null
         undoJob?.cancel()
+        // La tarjeta se cierra en el acto: la fila sigue mientras la reversión se guarda.
+        _ui.update { ScanUi() }
         viewModelScope.launch {
-            qr.log(o, guard, AccessResult.DENIED, DenialReason.DENIED_BY_GUARD.labelEs)
-            _messages.tryEmit("Acceso no permitido · registrado en bitácora")
-            _ui.update { ScanUi() }
+            qr.log(o, guard, AccessResult.DENIED, REVERSAL_REASON)
+            _messages.tryEmit("Entrada revertida · quedó en la bitácora")
         }
     }
 
@@ -234,16 +229,10 @@ class ScanViewModel @Inject constructor(
         }
     }
 
-    /** Cierra el resultado y vuelve a escanear (una entrada en espera se confirma). */
+    /** Cierra el resultado y vuelve a escanear. */
     fun dismiss() {
-        if (pendingAccess != null) return registerEntry()
+        if (revertible != null) return closeEntry()
         pendingRegistration = null
         _ui.update { ScanUi() }
-    }
-
-    override fun onCleared() {
-        // Salió del panel durante la ventana: el acceso era válido y nadie lo objetó.
-        pendingAccess?.let { qr.logDetached(it, guard, AccessResult.ALLOWED, null) }
-        pendingAccess = null
     }
 }

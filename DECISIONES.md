@@ -96,3 +96,10 @@ Una línea por decisión: qué se decidió y por qué.
 | 2026-11-30 | En su teléfono, «Eliminar mis datos» borra solo la copia local de la foto (y lo dice) | El teléfono del alumno nunca escribe en Firestore; el borrado en la nube lo hace una caseta |
 | 2026-11-30 | Aviso de privacidad 3.0.0: qué foto, para qué, dónde y cuánto tiempo; se pide de nuevo al abrir el panel | La foto es un dato personal nuevo; sin aceptarlo el alumno puede eliminar sus datos |
 | 2026-11-30 | La prueba de flujo no toma la foto (Robolectric no tiene cámara); RegistrationPhotoTest prueba el candado con el ViewModel real | Evita meter en producción una entrada de fotos solo para pruebas |
+| 2026-11-30 | El panel del guardia abre en Escanear; barra inferior Escanear · Aprobar · Visitantes · Bitácora · Más | La caseta vive en la fila: el escáner es la pantalla de inicio. El tablero pasa a «Resumen» dentro de Más |
+| 2026-11-30 | Tableta (vertical y horizontal) con NavigationRail de las mismas 5 secciones; se quitó el cajón permanente | Una sola navegación que aprender en teléfono y tableta |
+| 2026-11-30 | Barra superior oscura institucional: logotipo, sección, «Caseta · guardia en turno» e indicador de conexión | El guardia ve de un vistazo en qué caseta está y si lo suyo ya subió |
+| 2026-11-30 | Sin red el indicador dice «Sin conexión · N pendientes»; con red y cola, «En línea · N por subir» | Saber cuántos registros esperan subir evita reiniciar el teléfono «por si acaso» |
+| 2026-11-30 | El acceso permitido se registra al instante; «No permitir · 5 s» agrega un evento de reversión | La bitácora nunca pierde una entrada si la app se cierra; la reversión queda visible y no se edita nada |
+| 2026-11-30 | El visor del escáner tiene altura fija (38 % en teléfono) aunque haya resultado | El guardia no pierde el encuadre ni ve saltar la pantalla con cada alumno |
+| 2026-11-30 | La tarjeta de denegado ya no ofrece «entrada manual» | Evita que el atajo convierta cada rechazo en un pase; la entrada manual sigue en Más con motivo obligatorio |

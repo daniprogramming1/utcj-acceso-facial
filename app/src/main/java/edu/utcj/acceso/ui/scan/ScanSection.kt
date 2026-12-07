@@ -35,7 +35,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import edu.utcj.acceso.ui.admin.LocalAdminActions
 import edu.utcj.acceso.ui.admin.SectionScaffold
 import edu.utcj.acceso.ui.components.CameraPermissionGate
 import edu.utcj.acceso.ui.components.GuidanceChip
@@ -52,7 +51,6 @@ import edu.utcj.acceso.ui.theme.Spacing
 fun ScanSection(vm: ScanViewModel = hiltViewModel()) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
-    val actions = LocalAdminActions.current
     LaunchedEffect(Unit) { vm.messages.collect { snackbar.showSnackbar(it) } }
     // Vibración + tono una vez por resultado (no en cada tick de la cuenta regresiva).
     val feedback = rememberScanFeedback(vm.soundEnabled)
@@ -71,13 +69,12 @@ fun ScanSection(vm: ScanViewModel = hiltViewModel()) {
     ScanContent(
         ui = ui,
         snackbar = snackbar,
-        onRegisterEntry = vm::registerEntry,
+        onCloseEntry = vm::closeEntry,
         onDeny = vm::denyEntry,
         onTakePhoto = { takingPhoto = true },
         onApprove = vm::approveRegistration,
         onReject = vm::rejectRegistration,
         onDismiss = vm::dismiss,
-        onManualEntry = { actions.onManualEntry(it) },
         cameraContent = {
             CameraPermissionGate(onDark = true) {
                 // Mientras se toma la foto la cámara es de la captura; al volver se reabre el escáner.
@@ -96,16 +93,18 @@ fun ScanSection(vm: ScanViewModel = hiltViewModel()) {
     }
 }
 
+/** Parte de la altura del teléfono para el visor (el resto, para la tarjeta con scroll). */
+private const val VIEWPORT_WEIGHT = 0.38f
+
 @Composable
 fun ScanContent(
     ui: ScanUi,
     snackbar: SnackbarHostState? = null,
-    onRegisterEntry: () -> Unit,
+    onCloseEntry: () -> Unit,
     onDeny: () -> Unit,
     onApprove: () -> Unit,
     onReject: () -> Unit,
     onDismiss: () -> Unit,
-    onManualEntry: ((String) -> Unit)?,
     onTakePhoto: () -> Unit = {},
     cameraContent: @Composable () -> Unit
 ) {
@@ -114,7 +113,7 @@ fun ScanContent(
             val wide = maxWidth >= 720.dp
             val camera: @Composable (Modifier) -> Unit = { m -> ScannerViewport(ui, cameraContent, m) }
             val panel: @Composable (Modifier) -> Unit = { m ->
-                ResultPanel(ui, onRegisterEntry, onDeny, onTakePhoto, onApprove, onReject, onDismiss, onManualEntry, m)
+                ResultPanel(ui, onCloseEntry, onDeny, onTakePhoto, onApprove, onReject, onDismiss, m)
             }
             if (wide) {
                 Row(Modifier.fillMaxSize().padding(Spacing.lg), horizontalArrangement = Arrangement.spacedBy(Spacing.lg)) {
@@ -122,15 +121,11 @@ fun ScanContent(
                     panel(Modifier.width(420.dp).fillMaxHeight().verticalScroll(rememberScrollState()))
                 }
             } else {
-                val hasResult = ui.result != null
+                // Visor fijo: no cambia de tamaño al mostrar el resultado (el guardia no pierde el encuadre).
                 Column(Modifier.fillMaxSize().padding(horizontal = Spacing.screenCompact, vertical = Spacing.sm)) {
-                    camera(
-                        if (hasResult) Modifier.fillMaxWidth().heightIn(max = 180.dp).weight(0.35f, fill = false)
-                        else Modifier.fillMaxWidth().weight(1f)
-                    )
+                    camera(Modifier.fillMaxWidth().weight(VIEWPORT_WEIGHT))
                     panel(
-                        Modifier.fillMaxWidth().padding(top = Spacing.md)
-                            .then(if (hasResult) Modifier.weight(1f) else Modifier)
+                        Modifier.fillMaxWidth().padding(top = Spacing.md).weight(1f - VIEWPORT_WEIGHT)
                             .verticalScroll(rememberScrollState())
                     )
                 }
@@ -176,13 +171,12 @@ private fun PanelScanResult?.verdictKey(): Any? = when (this) {
 @Composable
 private fun ResultPanel(
     ui: ScanUi,
-    onRegisterEntry: () -> Unit,
+    onCloseEntry: () -> Unit,
     onDeny: () -> Unit,
     onTakePhoto: () -> Unit,
     onApprove: () -> Unit,
     onReject: () -> Unit,
     onDismiss: () -> Unit,
-    onManualEntry: ((String) -> Unit)?,
     modifier: Modifier
 ) {
     Column(modifier) {
@@ -197,10 +191,9 @@ private fun ResultPanel(
                 is PanelScanResult.Access -> StudentScanCard(
                     card = r.card,
                     undoSecondsLeft = r.undoSecondsLeft,
-                    onRegisterEntry = onRegisterEntry,
+                    onCloseEntry = onCloseEntry,
                     onDeny = onDeny,
                     onScanAnother = onDismiss,
-                    onManualEntry = onManualEntry,
                     photo = r.photo
                 )
                 is PanelScanResult.Registration -> RegistrationReviewCard(

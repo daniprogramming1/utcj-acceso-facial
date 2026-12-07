@@ -42,13 +42,17 @@ class SyncRepository @Inject constructor(
             pending > 0 -> SyncStatusLabel.PENDING
             else -> SyncStatusLabel.ONLINE
         }
-        val text = when (label) {
+        SyncUiState(label, pending, statusText(label, pending))
+    }
+
+    companion object {
+        /** Lo que lee el guardia en la barra: sin conexión, también cuántos registros esperan subir. */
+        fun statusText(label: SyncStatusLabel, pending: Int): String = when (label) {
             SyncStatusLabel.ONLINE -> "En línea"
-            SyncStatusLabel.OFFLINE -> "Sin conexión"
+            SyncStatusLabel.OFFLINE -> if (pending > 0) "Sin conexión · $pending pendientes" else "Sin conexión"
             SyncStatusLabel.SYNCING -> "Sincronizando"
-            SyncStatusLabel.PENDING -> "Pendientes: $pending"
+            SyncStatusLabel.PENDING -> "En línea · $pending por subir"
         }
-        SyncUiState(label, pending, text)
     }
 
     /** Conectividad reactiva (se actualiza al activar/desactivar el modo avión). */

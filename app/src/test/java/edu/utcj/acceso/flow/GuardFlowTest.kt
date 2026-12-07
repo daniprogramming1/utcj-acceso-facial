@@ -158,19 +158,17 @@ class GuardFlowTest {
         check(drawn > 0) { "No se dibujó ningún fotograma" }
     }
 
-    /** Espera a que el tablero termine de cargar y recorre todas las secciones del panel. */
+    /** El panel abre en Escanear; recorre cada sección y termina en Resumen (el tablero). */
     private fun assertPanelWorks(expectEmpty: Boolean) {
-        compose.waitForText("Actividad reciente")
-        drawFrames() // estado de carga (esqueletos) y animación de entrada de las gráficas
-        if (expectEmpty) compose.waitForText("Todavía nadie ha cruzado")
-        compose.waitForText("Accesos por hora")
+        compose.waitForText("Escanear QR")
         compose.waitForIdle()
         drawFrames()
 
         for ((nav, marker) in listOf(
-            "Escanear" to "Escanear QR",
             "Aprobar" to "Aprobaciones",
+            "Visitantes" to "Visitantes",
             "Bitácora" to "Bitácora",
+            "Escanear" to "Escanear QR",
             "Más" to "Más opciones"
         )) {
             compose.onNode(hasText(nav) and hasClickAction(), useUnmergedTree = false).performClick()
@@ -178,13 +176,15 @@ class GuardFlowTest {
             compose.waitForIdle()
             drawFrames(frames = 10)
         }
-        for (item in listOf("Alumnos", "Visitantes", "Incidencias", "Configuración")) {
+        for (item in listOf("Alumnos", "Incidencias", "Configuración", "Resumen")) {
             compose.onNodeWithText("Más").performClick()
             compose.waitForText("Más opciones")
             compose.onNodeWithText(item).performClick()
             compose.waitForIdle()
         }
-        compose.onNodeWithText("Inicio").performClick()
+        compose.waitForText("Actividad reciente")
+        drawFrames() // estado de carga (esqueletos) y animación de entrada de las gráficas
+        if (expectEmpty) compose.waitForText("Todavía nadie ha cruzado")
         compose.waitForText("Accesos por hora")
         drawFrames()
     }
@@ -229,17 +229,19 @@ class GuardFlowTest {
 
     @Test
     @Config(qualifiers = "w1280dp-h800dp-land-xhdpi")
-    fun tablet_login_opensEmptyPanel_withDrawer() {
+    fun tablet_login_opensEmptyPanel_withRail() {
         registerGuard()
         launch()
         openShift()
-        compose.waitForText("Todavía nadie ha cruzado")
+        compose.waitForText("Escanear QR")
         drawFrames()
-        for (item in listOf("Escanear QR", "Alumnos", "Aprobaciones", "Bitácora", "Visitantes", "Incidencias", "Configuración", "Inicio")) {
+        for (item in listOf("Aprobar", "Visitantes", "Bitácora", "Escanear", "Más")) {
             compose.onNode(hasText(item) and hasClickAction()).performClick()
             compose.waitForIdle()
             drawFrames(frames = 10)
         }
+        compose.onNodeWithText("Resumen").performClick()
+        compose.waitForText("Todavía nadie ha cruzado")
         compose.waitForText("Accesos por hora")
     }
 
@@ -247,14 +249,14 @@ class GuardFlowTest {
         registerGuard()
         launch()
         openShift()
-        compose.waitForText("Actividad reciente")
+        compose.waitForText("Escanear QR")
     }
 
     /**
      * Flujo completo con dos «teléfonos»: el alumno genera su QR de registro (llave EC en
      * software), el guardia lo escanea desde Aprobaciones y ve que sin foto no puede aprobar;
      * luego escanea un QR de acceso firmado y ve la tarjeta del alumno con «Acceso permitido».
-     * Robolectric no tiene cámara: la aprobación con foto se prueba en RegistrationPhotoTest.
+     * Robolectric no tiene cámara: la aprobación con foto se prueba en ScanViewModelTest.
      */
     @Test
     fun guard_approvesRegistrationQr_thenScansAccessQr_showsStudentCard() {
@@ -278,7 +280,7 @@ class GuardFlowTest {
         compose.waitForText("Ana López Núñez")
         // La foto es obligatoria: sin ella «Aprobar acceso» está deshabilitado.
         compose.onNode(hasText("Aprobar acceso") and hasClickAction()).assertIsNotEnabled()
-        clickButton("Tomar foto")
+        compose.onNode(hasText("Tomar foto") and hasClickAction()).performScrollTo().performClick()
         compose.waitForText("Foto de la credencial")
         compose.onNodeWithContentDescription("Cancelar foto").performClick()
         // Queda al final de la tarjeta, bajo el borde de la pantalla.
@@ -299,12 +301,12 @@ class GuardFlowTest {
         compose.waitForText("Acceso permitido")
         compose.waitForText("Matrícula 20249999")
         drawFrames(frames = 5)
-        clickButton("Registrar entrada")
-        compose.waitForText("Entrada registrada: Ana López Núñez")
-        val logged = runBlocking { events.getSince(0) }
-        check(logged.any { it.matricula == "20249999" && it.result == AccessResult.ALLOWED && it.method == AccessMethod.QR }) {
-            "La entrada no quedó en la bitácora: $logged"
+        // El permitido se registra al instante, sin esperar la cuenta de «No permitir».
+        compose.waitUntil(5_000) {
+            runBlocking { events.getSince(0) }.any { it.matricula == "20249999" && it.result == AccessResult.ALLOWED && it.method == AccessMethod.QR }
         }
+        clickButton("Listo")
+        compose.waitForText("Coloca el QR dentro del recuadro")
 
         // Un QR vencido del mismo alumno se rechaza con el motivo.
         qrInput.submit(QrCrypto.accessQr(phone, "20249999", 30, System.currentTimeMillis() - 5 * 60_000))
@@ -312,8 +314,11 @@ class GuardFlowTest {
         compose.waitForText("Acceso denegado")
     }
 
+    /** La tarjeta del escáner tiene scroll: se desplaza hasta el botón (si hace falta) antes de tocarlo. */
     private fun clickButton(text: String) {
         compose.waitForText(text)
-        compose.onNode(hasText(text) and hasClickAction()).performClick()
+        val node = compose.onNode(hasText(text) and hasClickAction())
+        runCatching { node.performScrollTo() }
+        node.performClick()
     }
 }

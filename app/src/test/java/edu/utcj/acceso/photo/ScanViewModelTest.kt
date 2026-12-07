@@ -47,14 +47,18 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Aprobar un QR de registro exige la foto que toma el guardia, y la foto queda en la caseta. */
+/**
+ * Escáner del guardia con el ViewModel real: aprobar exige foto (y la foto queda en la caseta) y una
+ * entrada permitida se registra al instante; «No permitir» agrega un evento de reversión.
+ */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34])
-class RegistrationPhotoTest {
+class ScanViewModelTest {
     private lateinit var db: AppDatabase
     private lateinit var photos: StudentPhotoRepository
     private lateinit var vm: ScanViewModel
+    private lateinit var students: StudentRepository
     private val phone = SoftwareQrSigner.generate()
 
     @Before
@@ -63,13 +67,15 @@ class RegistrationPhotoTest {
         WorkManagerTestInitHelper.initializeTestWorkManager(ctx)
         db = Room.inMemoryDatabaseBuilder(ctx, AppDatabase::class.java).allowMainThreadQueries().build()
         val settings = SettingsRepository(MemoryKeyValueStore())
+        val hour = edu.utcj.acceso.util.TimeUtil.hourOfDay(System.currentTimeMillis())
+        settings.setHours(hour, (hour + 2) % 24)
         val prefs = MemoryKeyValueStore()
         val device = DeviceStore(prefs)
         val auth = AuthRepository(GuardAuthManager(prefs), CasetaLink(device, AccountRepository(ctx)))
         val outbox = CasetaOutbox(ctx, SyncQueue(db.syncQueueDao()), device)
         photos = StudentPhotoRepository(ctx, outbox, FirestoreDataSource())
         runBlocking { photos.clearAll() }
-        val students = StudentRepository(db.studentDao(), StudentStatusCsvDataSource(ctx), outbox, photos)
+        students = StudentRepository(db.studentDao(), StudentStatusCsvDataSource(ctx), outbox, photos)
         val service = QrAccessService(students, db.usedNonceDao(), settings, AccessLogRepository(db.accessEventDao(), SyncQueue(db.syncQueueDao()), ctx, auth))
         vm = ScanViewModel(service, ExternalQrInput(), students, auth, photos, settings)
     }
@@ -96,6 +102,27 @@ class RegistrationPhotoTest {
         waitUntil { runBlocking { photos.localJpeg(MAT) } != null }
         assertEquals(jpeg.size, runBlocking { photos.localJpeg(MAT) }!!.size)
         assertNull("vuelve a escanear", vm.ui.value.result)
+    }
+
+    @Test
+    fun allowedEntry_isLoggedAtOnce_andDenyAddsReversal() {
+        val now = System.currentTimeMillis()
+        val reg = QrCrypto.registrationQr(phone, MAT, "Ana López", "TI", null, ConsentRecord.CURRENT_VERSION, now)
+        val payload = (edu.utcj.acceso.domain.qr.QrCodec.parse(reg) as edu.utcj.acceso.domain.qr.QrParseResult.Registration).payload
+        runBlocking { students.approveFromRegistration(payload, "Guardia", approve = true) }
+
+        vm.onCode(QrCrypto.accessQr(phone, MAT, 60, now))
+        waitUntil { (vm.ui.value.result as? PanelScanResult.Access)?.undoSecondsLeft != null }
+        val afterScan = runBlocking { db.accessEventDao().getSince(0) }
+        assertEquals("permitido al instante", listOf(edu.utcj.acceso.domain.model.AccessResult.ALLOWED), afterScan.map { it.result })
+
+        vm.denyEntry()
+        waitUntil { runBlocking { db.accessEventDao().getSince(0) }.size == 2 }
+        val events = runBlocking { db.accessEventDao().getSince(0) }.sortedBy { it.id }
+        assertEquals(edu.utcj.acceso.domain.model.AccessResult.ALLOWED, events[0].result)
+        assertEquals(edu.utcj.acceso.domain.model.AccessResult.DENIED, events[1].result)
+        assertEquals(ScanViewModel.REVERSAL_REASON, events[1].reason)
+        assertNull(vm.ui.value.result)
     }
 
     @Test

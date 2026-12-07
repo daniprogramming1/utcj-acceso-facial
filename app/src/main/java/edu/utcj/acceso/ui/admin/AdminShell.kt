@@ -43,18 +43,14 @@ import androidx.compose.material.icons.rounded.PersonAddAlt1
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationDrawerItem
-import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.PermanentDrawerSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -80,10 +76,13 @@ import edu.utcj.acceso.data.repository.AuthRepository
 import edu.utcj.acceso.data.repository.StudentRepository
 import edu.utcj.acceso.data.repository.SyncRepository
 import edu.utcj.acceso.data.repository.SyncUiState
+import edu.utcj.acceso.data.device.DeviceStore
+import edu.utcj.acceso.data.remote.CasetaLink
+import edu.utcj.acceso.data.remote.CasetaLinkState
+import edu.utcj.acceso.ui.components.GuardTopBar
 import edu.utcj.acceso.ui.components.AccesoTopBar
 import edu.utcj.acceso.ui.components.AppListItem
 import edu.utcj.acceso.ui.components.AppSnackbarHost
-import edu.utcj.acceso.ui.components.BrandLockup
 import edu.utcj.acceso.ui.components.ConfirmDialog
 import edu.utcj.acceso.ui.components.IconBadge
 import edu.utcj.acceso.ui.components.InitialsAvatar
@@ -110,7 +109,7 @@ enum class AdminSection(
     /** Etiqueta corta para la barra inferior del teléfono. */
     val shortLabel: String = label
 ) {
-    DASHBOARD("Inicio", Icons.Rounded.Dashboard, Icons.Outlined.Dashboard),
+    DASHBOARD("Resumen", Icons.Rounded.Dashboard, Icons.Outlined.Dashboard),
     SCAN("Escanear QR", Icons.Rounded.QrCodeScanner, Icons.Rounded.QrCodeScanner, shortLabel = "Escanear"),
     STUDENTS("Alumnos", Icons.Rounded.People, Icons.Outlined.People),
     APPROVALS("Aprobaciones", Icons.Rounded.TaskAlt, Icons.Outlined.TaskAlt, shortLabel = "Aprobar"),
@@ -122,14 +121,24 @@ enum class AdminSection(
     MORE("Más", Icons.Rounded.MoreHoriz, Icons.Rounded.MoreHoriz);
 
     companion object {
-        val phonePrimary = listOf(DASHBOARD, SCAN, APPROVALS, LOG, MORE)
-        val secondary = listOf(STUDENTS, VISITORS, INCIDENTS, SETTINGS)
-        val all = listOf(DASHBOARD, SCAN, STUDENTS, APPROVALS, LOG, VISITORS, INCIDENTS, SETTINGS)
+        /** Barra inferior (teléfono) y riel (tableta): lo que se usa en cada turno. */
+        val primary = listOf(SCAN, APPROVALS, VISITORS, LOG, MORE)
+        /** Detrás de «Más». */
+        val secondary = listOf(DASHBOARD, STUDENTS, INCIDENTS, SETTINGS)
+        /** Pantalla de inicio del panel: la fila de la caseta empieza con el escáner. */
+        val home = SCAN
     }
 }
 
 /** Insets que cada sección debe aplicar a su contenido (dependen de la navegación usada). */
 val LocalSectionInsets = compositionLocalOf { WindowInsets(0, 0, 0, 0) }
+
+/** Caseta y guardia en turno, para la barra superior de cada sección. */
+data class ShiftInfo(val casetaName: String, val guardName: String, val sync: SyncUiState?) {
+    val line: String get() = "$casetaName · $guardName"
+}
+
+val LocalShiftInfo = compositionLocalOf<ShiftInfo?> { null }
 
 /** Acciones globales del panel que las secciones pueden invocar. */
 data class AdminActions(
@@ -149,9 +158,19 @@ val LocalAdminActions = compositionLocalOf { AdminActions() }
 class AdminViewModel @Inject constructor(
     private val auth: AuthRepository,
     students: StudentRepository,
-    sync: SyncRepository
+    sync: SyncRepository,
+    private val casetaLink: CasetaLink,
+    private val device: DeviceStore
 ) : ViewModel() {
     val guardName: String get() = auth.currentGuardName()
+
+    /** Nombre dado de alta en Firebase o, sin red, el que se escribió al configurar la caseta. */
+    val casetaName: String
+        get() = when (val s = casetaLink.state.value) {
+            is CasetaLinkState.Linked -> s.casetaName
+            is CasetaLinkState.Pending -> s.casetaName
+            else -> null
+        } ?: device.casetaName() ?: BrandConfig.SECURITY_DESK_LABEL
     // Insignia y estado de sincronización son secundarios: si fallan se ocultan, no cierran la app.
     val pendingCount: StateFlow<Int> = flow { emitAll(students.observePending().map { it.size }) }
         .catch { Log.e("AdminViewModel", "Pendientes no disponibles", it); emit(0) }
@@ -172,15 +191,14 @@ fun AdminShell(
     onLogout: () -> Unit,
     vm: AdminViewModel = hiltViewModel()
 ) {
-    var section by rememberSaveable { mutableStateOf(AdminSection.DASHBOARD) }
+    var section by rememberSaveable { mutableStateOf(AdminSection.home) }
     val pending by vm.pendingCount.collectAsStateWithLifecycle()
     val sync by vm.sync.collectAsStateWithLifecycle()
     var confirmLogout by rememberSaveable { mutableStateOf(false) }
     val windowSize = rememberAppWindowSize()
 
-    BackHandler(enabled = section != AdminSection.DASHBOARD) {
-        section = if (windowSize == AppWindowSize.Compact && section in AdminSection.secondary) AdminSection.MORE
-        else AdminSection.DASHBOARD
+    BackHandler(enabled = section != AdminSection.home) {
+        section = if (section in AdminSection.secondary) AdminSection.MORE else AdminSection.home
     }
 
     val actions = AdminActions(
@@ -198,7 +216,8 @@ fun AdminShell(
         pendingCount = pending,
         guardName = vm.guardName,
         sync = sync,
-        actions = actions
+        actions = actions,
+        casetaName = vm.casetaName
     ) { s ->
         when (s) {
             AdminSection.DASHBOARD -> DashboardSection()
@@ -241,6 +260,7 @@ fun AdminShellContent(
     guardName: String,
     sync: SyncUiState?,
     actions: AdminActions,
+    casetaName: String = BrandConfig.SECURITY_DESK_LABEL,
     sectionContent: @Composable (AdminSection) -> Unit
 ) {
     val body: @Composable () -> Unit = {
@@ -250,14 +270,14 @@ fun AdminShellContent(
             label = "adminSection"
         ) { s -> sectionContent(s) }
     }
-    CompositionLocalProvider(LocalAdminActions provides actions) {
+    CompositionLocalProvider(LocalAdminActions provides actions, LocalShiftInfo provides ShiftInfo(casetaName, guardName, sync)) {
         when (windowSize) {
             AppWindowSize.Compact -> {
                 Scaffold(
                     contentWindowInsets = WindowInsets(0, 0, 0, 0),
                     bottomBar = {
                         NavigationBar {
-                            AdminSection.phonePrimary.forEach { s ->
+                            AdminSection.primary.forEach { s ->
                                 val selected = section == s || (s == AdminSection.MORE && section in AdminSection.secondary)
                                 NavigationBarItem(
                                     selected = selected,
@@ -272,7 +292,7 @@ fun AdminShellContent(
                     Box(Modifier.fillMaxSize().padding(padding)) { body() }
                 }
             }
-            AppWindowSize.Medium -> {
+            AppWindowSize.Medium, AppWindowSize.Expanded -> {
                 Row(Modifier.fillMaxSize()) {
                     NavigationRail(
                         header = {
@@ -287,35 +307,16 @@ fun AdminShellContent(
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Spacer(Modifier.height(Spacing.md))
-                            AdminSection.all.forEach { s ->
+                            AdminSection.primary.forEach { s ->
+                                val selected = section == s || (s == AdminSection.MORE && section in AdminSection.secondary)
                                 NavigationRailItem(
-                                    selected = section == s,
+                                    selected = selected,
                                     onClick = { actions.onNavigate(s) },
-                                    icon = { NavIcon(s, section == s, pendingCount) },
-                                    label = { Text(s.label, maxLines = 1) }
+                                    icon = { NavIcon(s, selected, pendingCount) },
+                                    label = { Text(s.shortLabel, maxLines = 1) }
                                 )
                             }
-                            NavigationRailItem(
-                                selected = false,
-                                onClick = actions.onLogout,
-                                icon = { Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null) },
-                                label = { Text("Salir") }
-                            )
                         }
-                    }
-                    CompositionLocalProvider(LocalSectionInsets provides WindowInsets.navigationBars) {
-                        Box(Modifier.weight(1f).fillMaxHeight()) { body() }
-                    }
-                }
-            }
-            AppWindowSize.Expanded -> {
-                Row(Modifier.fillMaxSize()) {
-                    PermanentDrawerSheet(
-                        modifier = Modifier.width(288.dp),
-                        drawerContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        windowInsets = WindowInsets.safeDrawing
-                    ) {
-                        AdminDrawerContent(section, pendingCount, guardName, sync, actions)
                     }
                     CompositionLocalProvider(LocalSectionInsets provides WindowInsets.navigationBars) {
                         Box(Modifier.weight(1f).fillMaxHeight()) { body() }
@@ -325,11 +326,6 @@ fun AdminShellContent(
         }
     }
 }
-
-@Composable
-private fun drawerColors() = NavigationDrawerItemDefaults.colors(
-    unselectedContainerColor = androidx.compose.ui.graphics.Color.Transparent
-)
 
 @Composable
 private fun NavIcon(s: AdminSection, selected: Boolean, pendingCount: Int) {
@@ -340,72 +336,6 @@ private fun NavIcon(s: AdminSection, selected: Boolean, pendingCount: Int) {
         }
     } else {
         Icon(icon, contentDescription = null)
-    }
-}
-
-@Composable
-private fun AdminDrawerContent(
-    section: AdminSection,
-    pendingCount: Int,
-    guardName: String,
-    sync: SyncUiState?,
-    actions: AdminActions
-) {
-    Column(Modifier.fillMaxHeight().verticalScroll(rememberScrollState()).padding(horizontal = Spacing.md)) {
-        Spacer(Modifier.height(Spacing.xl))
-        BrandLockup(Modifier.padding(horizontal = Spacing.md), logoSize = 36.dp, institutionMaxLines = 2)
-        Spacer(Modifier.height(Spacing.lg))
-        ExtendedFloatingActionButton(
-            onClick = actions.onKiosk,
-            icon = { Icon(Icons.Rounded.Tv, contentDescription = null) },
-            text = { Text("Iniciar modo kiosco") },
-            modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(Modifier.height(Spacing.lg))
-        AdminSection.all.forEach { s ->
-            NavigationDrawerItem(
-                selected = section == s,
-                onClick = { actions.onNavigate(s) },
-                icon = { Icon(if (section == s) s.icon else s.iconOutlined, contentDescription = null) },
-                label = { Text(s.label) },
-                badge = if (s == AdminSection.APPROVALS && pendingCount > 0) {
-                    { Badge { Text(pendingCount.toString()) } }
-                } else null,
-                colors = drawerColors(),
-                modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding).height(52.dp)
-            )
-        }
-        NavigationDrawerItem(
-            selected = false,
-            onClick = { actions.onManualEntry(null) },
-            icon = { Icon(Icons.Rounded.PersonAddAlt1, contentDescription = null) },
-            label = { Text("Entrada manual") },
-            colors = drawerColors(),
-            modifier = Modifier.padding(NavigationDrawerItemDefaults.ItemPadding).height(52.dp)
-        )
-        Spacer(Modifier.weight(1f, fill = false))
-        Spacer(Modifier.height(Spacing.xl))
-        HorizontalDivider()
-        Spacer(Modifier.height(Spacing.md))
-        Row(Modifier.padding(horizontal = Spacing.md), verticalAlignment = Alignment.CenterVertically) {
-            InitialsAvatar(guardName, size = 40.dp)
-            Spacer(Modifier.width(Spacing.md))
-            Column(Modifier.weight(1f)) {
-                Text(guardName, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("Guardia en turno", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        Spacer(Modifier.height(Spacing.md))
-        SyncStatusPill(sync, Modifier.padding(horizontal = Spacing.md))
-        NavigationDrawerItem(
-            selected = false,
-            onClick = actions.onLogout,
-            icon = { Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null) },
-            label = { Text("Cerrar sesión") },
-            colors = drawerColors(),
-            modifier = Modifier.padding(vertical = Spacing.sm)
-        )
-        Spacer(Modifier.height(Spacing.md))
     }
 }
 
@@ -428,12 +358,13 @@ fun MoreSection(guardName: String, sync: SyncUiState?) {
                 SyncStatusPill(sync)
             }
             Spacer(Modifier.height(Spacing.xl))
-            MoreItem(Icons.Rounded.Tv, Tone.Brand, "Iniciar modo kiosco", "Pantalla de verificación para alumnos", actions.onKiosk)
-            MoreItem(Icons.Rounded.PersonAddAlt1, Tone.Info, "Entrada manual", "Registrar un acceso autorizado por ti") { actions.onManualEntry(null) }
-            HorizontalDivider(Modifier.padding(vertical = Spacing.sm))
-            MoreItem(AdminSection.STUDENTS.icon, Tone.Brand, "Alumnos", "Directorio, estatus y QR registrados") { actions.onNavigate(AdminSection.STUDENTS) }
-            MoreItem(AdminSection.VISITORS.icon, Tone.Neutral, "Visitantes", "Registro de entradas y salidas") { actions.onNavigate(AdminSection.VISITORS) }
+            MoreItem(AdminSection.DASHBOARD.icon, Tone.Brand, "Resumen", "Entradas del día, horas pico y rechazos") { actions.onNavigate(AdminSection.DASHBOARD) }
+            MoreItem(AdminSection.STUDENTS.icon, Tone.Brand, "Alumnos", "Directorio, estatus y fotos") { actions.onNavigate(AdminSection.STUDENTS) }
             MoreItem(AdminSection.INCIDENTS.icon, Tone.Warning, "Incidencias", "Reportes de seguridad") { actions.onNavigate(AdminSection.INCIDENTS) }
+            HorizontalDivider(Modifier.padding(vertical = Spacing.sm))
+            MoreItem(Icons.Rounded.PersonAddAlt1, Tone.Info, "Entrada manual", "Dejar pasar con motivo obligatorio") { actions.onManualEntry(null) }
+            MoreItem(Icons.Rounded.Tv, Tone.Brand, "Modo kiosco", "Los alumnos se escanean solos; salir pide el PIN", actions.onKiosk)
+            HorizontalDivider(Modifier.padding(vertical = Spacing.sm))
             MoreItem(AdminSection.SETTINGS.icon, Tone.Neutral, "Configuración", "QR, horarios, seguridad y datos") { actions.onNavigate(AdminSection.SETTINGS) }
             HorizontalDivider(Modifier.padding(vertical = Spacing.sm))
             MoreItem(Icons.Rounded.Badge, Tone.Neutral, "Cambiar contraseña", null, actions.onChangePassword)
@@ -467,8 +398,23 @@ fun SectionScaffold(
     actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {},
     content: @Composable (PaddingValues) -> Unit
 ) {
+    val shift = LocalShiftInfo.current
     Scaffold(
-        topBar = { AccesoTopBar(title = title, subtitle = subtitle, actions = actions) },
+        topBar = {
+            if (shift == null) {
+                AccesoTopBar(title = title, subtitle = subtitle, actions = actions)
+            } else {
+                Column {
+                    GuardTopBar(title = title, shiftLine = shift.line, sync = shift.sync, actions = actions)
+                    subtitle?.let {
+                        Text(
+                            it, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = Spacing.screenCompact, vertical = Spacing.sm)
+                        )
+                    }
+                }
+            }
+        },
         floatingActionButton = floatingActionButton,
         snackbarHost = { snackbarHostState?.let { AppSnackbarHost(it) } },
         contentWindowInsets = LocalSectionInsets.current

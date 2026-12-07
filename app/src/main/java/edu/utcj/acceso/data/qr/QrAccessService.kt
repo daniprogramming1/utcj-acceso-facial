@@ -18,10 +18,6 @@ import edu.utcj.acceso.domain.qr.RegistrationCheck
 import edu.utcj.acceso.domain.qr.RegistrationDecider
 import edu.utcj.acceso.domain.qr.StudentRecord
 import edu.utcj.acceso.util.TimeUtil
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -59,8 +55,6 @@ class QrAccessService @Inject constructor(
     private val settings: SettingsRepository,
     private val accessLog: AccessLogRepository
 ) {
-    /** Para registrar en bitácora aunque la pantalla que escaneó ya se haya cerrado. */
-    private val detached = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     fun policy() = GuardPolicy(maxLifetimeSec = settings.getGuardMaxQrValiditySec())
 
@@ -105,9 +99,6 @@ class QrAccessService @Inject constructor(
         )
     }
 
-    fun logDetached(outcome: ScanOutcome.Access, guard: String, result: AccessResult, reason: String?) {
-        detached.launch { runCatching { log(outcome, guard, result, reason) } }
-    }
 
     /** Registra un código ilegible o un QR de registro mostrado en el lugar equivocado. */
     suspend fun logRejectedCode(guard: String, reason: DenialReason, matricula: String? = null, nombre: String? = null) {

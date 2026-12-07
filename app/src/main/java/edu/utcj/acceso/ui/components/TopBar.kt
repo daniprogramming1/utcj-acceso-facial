@@ -5,6 +5,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -198,7 +203,46 @@ fun InstitutionalTopBar(
     }
 }
 
-/** Indicador de conexión / sincronización: «En línea», «Sin conexión», «Pendientes: N». */
+/**
+ * Barra del panel del guardia: oscura institucional, logotipo, sección, caseta y guardia en turno
+ * e indicador de conexión. Debajo, la pleca de tres colores.
+ */
+@Composable
+fun GuardTopBar(
+    title: String,
+    shiftLine: String?,
+    sync: SyncUiState?,
+    modifier: Modifier = Modifier,
+    actions: @Composable RowScope.() -> Unit = {}
+) {
+    val bar = AppTheme.extended.topBar
+    val onBar = AppTheme.extended.onTopBar
+    Column(modifier.background(bar)) {
+        Row(
+            Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 64.dp)
+                .padding(start = Spacing.lg, end = Spacing.sm, top = Spacing.sm, bottom = Spacing.sm),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            BrandLogoTile(size = 40.dp)
+            Spacer(Modifier.width(Spacing.md))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    title, style = MaterialTheme.typography.titleLarge, color = onBar,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() }
+                )
+                shiftLine?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = onBar.copy(alpha = 0.82f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Spacer(Modifier.width(Spacing.sm))
+            SyncStatusPill(sync, onDark = true)
+            CompositionLocalProvider(LocalContentColor provides onBar) { actions() }
+        }
+        PlecaStripe()
+    }
+}
+
+/** Indicador de conexión / sincronización: «En línea», «Sin conexión · N pendientes»… */
 @Composable
 fun SyncStatusPill(
     state: SyncUiState?,

@@ -486,8 +486,8 @@ class ScreenshotTests {
     private fun scan(ui: ScanUi): @Composable () -> Unit = {
         AdminFrame(AdminSection.SCAN, AppWindowSize.Compact) {
             ScanContent(
-                ui = ui, onRegisterEntry = {}, onDeny = {}, onApprove = {}, onReject = {}, onDismiss = {},
-                onManualEntry = {}, cameraContent = { CameraPlaceholder() }
+                ui = ui, onCloseEntry = {}, onDeny = {}, onApprove = {}, onReject = {}, onDismiss = {},
+                cameraContent = { CameraPlaceholder() }
             )
         }
     }

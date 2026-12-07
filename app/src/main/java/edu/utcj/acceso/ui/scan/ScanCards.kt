@@ -104,17 +104,15 @@ fun AccessVerdictBanner(allowed: Boolean, reason: String?, modifier: Modifier = 
 /**
  * Tarjeta del alumno tras escanear su QR de acceso.
  *
- * @param undoSecondsLeft si no es nulo, el acceso es válido y se registrará solo en ese tiempo;
- *   el guardia puede tocar «No permitir» antes.
+ * @param undoSecondsLeft si no es nulo, la entrada ya quedó registrada y aún se puede revertir.
  */
 @Composable
 fun StudentScanCard(
     card: ScanCardModel,
     undoSecondsLeft: Int?,
-    onRegisterEntry: () -> Unit,
+    onCloseEntry: () -> Unit,
     onDeny: () -> Unit,
     onScanAnother: () -> Unit,
-    onManualEntry: ((String) -> Unit)?,
     modifier: Modifier = Modifier,
     photo: ImageBitmap? = null
 ) {
@@ -159,7 +157,7 @@ fun StudentScanCard(
         Spacer(Modifier.height(Spacing.lg))
         if (undoSecondsLeft != null) {
             Text(
-                "Se registra sola en $undoSecondsLeft s, o al escanear al siguiente. Si algo no cuadra, no la dejes pasar.",
+                "Entrada registrada. Si no es la persona de la foto, tócale «No permitir» antes de que termine la cuenta.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 // Sin liveRegion: TalkBack lo leería cada segundo; la franja ya anunció el resultado.
@@ -167,13 +165,9 @@ fun StudentScanCard(
             Spacer(Modifier.height(Spacing.md))
             SecondaryButton("No permitir · $undoSecondsLeft s", onClick = onDeny, icon = Icons.Rounded.Block, modifier = Modifier.fillMaxWidth())
             Spacer(Modifier.height(Spacing.sm))
-            PrimaryButton("Registrar entrada", onClick = onRegisterEntry, icon = Icons.AutoMirrored.Rounded.Login, modifier = Modifier.fillMaxWidth())
+            PrimaryButton("Listo", onClick = onCloseEntry, icon = Icons.Rounded.Check, modifier = Modifier.fillMaxWidth())
         } else {
             PrimaryButton("Escanear otro", onClick = onScanAnother, icon = Icons.Rounded.QrCodeScanner, modifier = Modifier.fillMaxWidth())
-            if (card.known && onManualEntry != null) {
-                Spacer(Modifier.height(Spacing.xs))
-                LinkButton("Autorizar con entrada manual", onClick = { onManualEntry(card.matricula) }, modifier = Modifier.align(Alignment.CenterHorizontally))
-            }
             Text(
                 "Registrado en la bitácora como denegado.",
                 style = MaterialTheme.typography.bodySmall,
