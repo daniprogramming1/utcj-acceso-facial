@@ -40,6 +40,14 @@ android {
             applicationIdSuffix = ".debug"
             isDebuggable = true
         }
+        // Segunda app en el mismo teléfono para demostraciones: «Caseta UTCJ» junto a la del alumno.
+        // Mismo código y misma firma de depuración; datos, perfil y llaves separados.
+        create("caseta") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".caseta"
+            versionNameSuffix = "-caseta"
+            matchingFallbacks += listOf("debug")
+        }
     }
 
     compileOptions {

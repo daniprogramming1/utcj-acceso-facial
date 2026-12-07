@@ -108,3 +108,4 @@ Una línea por decisión: qué se decidió y por qué.
 | 2026-12-06 | Kiosco: «¡Bienvenido, Ana S.!» / «No puedes pasar.», vuelve a la espera en 2 s y sigue leyendo durante el resultado | La fila no se detiene; el siguiente alumno reemplaza el resultado anterior |
 | 2026-12-06 | Kiosco con plecas institucionales tenues y animación del teléfono acercándose (quieta con movimiento reducido) | Explica cómo usarlo sin texto largo; la decoración se oculta a TalkBack |
 | 2026-12-06 | Bitácora: «Exportar» con texto visible y chips Todos / Permitidos / Denegados; el periodo en su propio botón | El ícono solo no se entendía; los filtros más usados quedan a un toque |
+| 2026-12-06 | Variante «caseta» (edu.utcj.acceso.caseta, «Caseta UTCJ») registrada en Firebase con la firma de depuración | Demostrar alumno y caseta con un solo teléfono; datos, perfil y llaves quedan separados por app |

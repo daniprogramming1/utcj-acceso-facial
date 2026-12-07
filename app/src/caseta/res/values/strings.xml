@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Nombre de la segunda app (variante de demostración para la caseta). -->
+<resources>
+    <string name="app_name">Caseta UTCJ</string>
+</resources>
